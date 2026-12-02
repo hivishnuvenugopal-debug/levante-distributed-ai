@@ -46,6 +46,12 @@ What follows from this:
 - GPU nodes sit on 6 leaf switches (isw50000-50002, isw50100-50102), 9-11 nodes each, joined by spine isw50105.
 - 2-node AllReduce of 64 MiB: same leaf 2.84 ms, across the spine 6.5 ms (war story #2). Use `--switches=1` for comparisons; always log the leaf switches.
 
+## Decision (2026-12-02): runtime for the next steps
+- Use the Levante `pytorch/2.5.1` module with its NCCL 2.26.2 (PXN off, both IB ports).
+  NCCL 2.32.7 with PXN on was not faster (2.81 vs 2.85 ms per 64 MiB, same leaf; job 29442847).
+- Keep `containers/pytorch_26.11.sif` (PyTorch 2.15, CUDA 13.5, NCCL 2.32.6) for later, e.g. when Megatron-LM or
+  Transformer Engine need it. Running it needs a once-per-node unpack (Singularity 3.8 here cannot mount .sif).
+
 ## Open questions
 - Is the layout the same on every a100_80 node? Spot-check another node's `nvidia-smi topo -m` in the 2-node run.
 - How variable is cross-spine bandwidth (other jobs' traffic)? Repeat runs at different times.

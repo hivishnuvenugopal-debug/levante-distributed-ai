@@ -51,5 +51,6 @@ Findings so far:
 - NCCL 2.26.2 crashes on 2 nodes with PXN enabled, so the module path sets `NCCL_PXN_DISABLE=1`. NCCL 2.32.7 works with PXN on; turning PXN off there also disables GPUDirect RDMA.
 - Using both IB ports is about 15% faster than one.
 - Node placement matters more than NCCL version or settings.
+- Current runtime: the `pytorch/2.5.1` module (NCCL 2.26.2, PXN off). The NGC 26.11 image is kept for later use.
 
 Details in [war_stories.md](war_stories.md) and [notes.md](notes.md).
