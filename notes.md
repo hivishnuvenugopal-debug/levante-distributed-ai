@@ -52,6 +52,11 @@ What follows from this:
 - Keep `containers/pytorch_26.11.sif` (PyTorch 2.15, CUDA 13.5, NCCL 2.32.6) for later, e.g. when Megatron-LM or
   Transformer Engine need it. Running it needs a once-per-node unpack (Singularity 3.8 here cannot mount .sif).
 
+## Profilers (checked 2026-12-02, job 29443821)
+- `module load nvhpc/26.1-gcc-13.4.0`: Nsight Systems 2025.6.1 (`nsys`), Nsight Compute 2025.4 (`ncu`). The `ncu` in the pytorch module is a broken stub.
+- Driver setting `RmProfilingAdminOnly: 0`, so GPU counters are open to normal users.
+- Tested on one GPU with `scripts/experiments/profiler_check.sbatch`: nsys timeline with NVTX, nsys `--gpu-metrics-devices` (627k samples), nsys `--nic-metrics` (IB counters of both ports), and ncu on one kernel all work.
+
 ## Open questions
 - Is the layout the same on every a100_80 node? Spot-check another node's `nvidia-smi topo -m` in the 2-node run.
 - How variable is cross-spine bandwidth (other jobs' traffic)? Repeat runs at different times.
