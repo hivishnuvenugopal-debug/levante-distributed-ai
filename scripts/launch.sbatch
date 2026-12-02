@@ -35,6 +35,7 @@ if [ -n "${SIF:-}" ]; then
   runner=(singularity exec --nv -B /work,/scratch "$SIF")
 else
   module load pytorch/2.5.1
+  export NCCL_PXN_DISABLE=${NCCL_PXN_DISABLE:-1}   # module NCCL 2.26.2 crashes with PXN on (war story #1)
   runner=()
 fi
 

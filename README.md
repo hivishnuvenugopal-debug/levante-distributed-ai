@@ -36,17 +36,19 @@ Container instead of the module: `scripts/pull_container.sh 26.11` on a login no
 
 ## Results so far
 
-64 MiB float32 AllReduce, PyTorch 2.5.1 module (NCCL 2.26.2):
+64 MiB float32 AllReduce, PyTorch 2.5.1 module (NCCL 2.32.7 rows: newer NCCL preloaded with `scripts/get_nccl.sh`):
 
-| Setup | Time per AllReduce |
-|---|---|
-| 1 node, 4 GPUs (NVLink) | 0.56 ms |
-| 2 nodes, same leaf switch, one IB port, PXN off | 3.3 ms |
-| 2 nodes, same leaf switch, both IB ports, PXN off | 2.84 ms |
-| 2 nodes, different leaf switches (through the spine) | 6.5 ms |
+| Setup | NCCL | Time per AllReduce |
+|---|---|---|
+| 1 node, 4 GPUs (NVLink) | 2.26.2 | 0.56 ms |
+| 2 nodes, same leaf switch, one IB port, PXN off | 2.26.2 | 3.3 ms |
+| 2 nodes, same leaf switch, both IB ports, PXN off | 2.26.2 | 2.85 ms |
+| 2 nodes, same leaf switch, both IB ports, PXN on | 2.32.7 | 2.81 ms |
+| 2 nodes, same leaf switch, both IB ports, PXN off | 2.32.7 | 4.4 ms |
+| 2 nodes, different leaf switches (through the spine) | either | 6.5 ms |
 
 Findings so far:
-- NCCL 2.26.2 crashes on 2 nodes with PXN enabled (`NCCL_PXN_DISABLE=1` is required). NCCL 2.32.7 does not crash.
+- NCCL 2.26.2 crashes on 2 nodes with PXN enabled, so the module path sets `NCCL_PXN_DISABLE=1`. NCCL 2.32.7 works with PXN on; turning PXN off there also disables GPUDirect RDMA.
 - Using both IB ports is about 15% faster than one.
 - Node placement matters more than NCCL version or settings.
 

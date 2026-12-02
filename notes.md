@@ -38,7 +38,7 @@ Raw output: `results/topology/l50024.txt`.
 
 What follows from this:
 - **`NCCL_IB_HCA=mlx5_0:1` (old setup script) uses one of the two HDR ports**, which costs ~15%: 3.3 ms vs 2.84 ms per 64 MiB AllReduce on 2 nodes with both ports (job 29441874). `configs/nccl.env` now lists both.
-- **Only 2 of 4 GPUs have a local NIC.** PXN would route GPU0/GPU3 over NVLink to GPU1/GPU2. But PXN crashes the module's NCCL 2.26.2 on 2 nodes (war story #1), so `NCCL_PXN_DISABLE=1` is required for now.
+- **Only 2 of 4 GPUs have a local NIC.** PXN would route GPU0/GPU3 over NVLink to GPU1/GPU2. PXN crashes the module's NCCL 2.26.2 on 2 nodes, so the module path sets `NCCL_PXN_DISABLE=1`. With NCCL 2.32.x, PXN must stay on: turning it off also disables GPUDirect RDMA (war stories #1, #2).
 - **CPU binding:** `launch.sbatch` binds local rank i to NUMA domain [3,1,7,5][i] (`--cpu-bind=map_ldom`). The previous block binding put rank 1 (GPU1, NUMA1) on the wrong socket.
 - **Reading 2-node busbw:** the nccl-tests busbw formula 2(n-1)/n assumes a flat ring over all 8 GPUs. NCCL actually keeps most traffic on NVLink, so busbw can exceed one NIC's 25 GB/s (mlx5_0 only gave 35.9 GB/s). Compare settings against each other, not against the NIC line rate.
 
@@ -48,5 +48,4 @@ What follows from this:
 
 ## Open questions
 - Is the layout the same on every a100_80 node? Spot-check another node's `nvidia-smi topo -m` in the 2-node run.
-- With 2.32.x on one leaf: is PXN on faster than off? Why does 2.32.7 report `GDR 0`?
 - How variable is cross-spine bandwidth (other jobs' traffic)? Repeat runs at different times.
