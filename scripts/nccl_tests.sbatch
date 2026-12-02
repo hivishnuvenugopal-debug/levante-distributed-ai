@@ -9,7 +9,7 @@
 #
 # Examples:
 #   sbatch -N1 scripts/nccl_tests.sbatch                         # 1 node = 4 GPUs
-#   sbatch -N2 --exclude=l50060 scripts/nccl_tests.sbatch        # 2 nodes, avoiding the node with a faulty IB port
+#   sbatch -N2 --exclude=l50060,l50151 scripts/nccl_tests.sbatch  # 2 nodes, avoiding nodes with IB problems
 #   TESTS="all_reduce" MAXBYTES=1G sbatch -N4 scripts/nccl_tests.sbatch
 #
 # Results: results/raw/nccl-tests/<jobid>/<collective>.txt and placement.txt

@@ -63,10 +63,14 @@ What follows from this:
 | 1 | 229.7 | 221.2 | 203.5 | 211.0 | 29443191 |
 | 2 | 44.2 | 44.3 | 43.9 | 17.2 | 29443213 |
 | 4 | 43.8 | 43.9 | 43.6 | 12.4 | 29443421 |
-| 8 | 25.7 | 25.8 | 25.7 | 8.8 | 29443272 |
+| 8 | 43.5 | 43.8 | 43.4 | 10.4 | 29444639 |
+| 16 | 43.7 | 43.8 | 43.6 | 9.8 | 29443273 |
 
-All data in `results/nccl_tests.csv`. The 8-node drop (-42% for ring collectives) is unexplained. Those nodes span 3 leaf switches; the 4 nodes checked during job 29443421 showed clean ports.
+All data in `results/nccl_tests.csv`, plot in `plots/nccl_busbw_vs_size.png` (`scripts/plot_nccl_tests.py`).
+- Ring collectives hold ~44 GB/s busbw from 2 to 16 nodes; more nodes only need larger messages to get there.
+- alltoall drops with node count (17 -> 12 -> 10 -> 10 GB/s): a larger share of its data leaves the node.
+- The first 8-node run (job 29443272) reached only ~26 GB/s; the rerun on other nodes reached 43.5 (war story #3). It is kept in the CSV but left out of the table and plot.
 
 ## Open questions
 - Is the layout the same on every a100_80 node? Spot-check another node's `nvidia-smi topo -m` in the 2-node run.
-- Why does ring busbw drop from ~44 to ~26 GB/s between 4 and 8 nodes? Candidates: many streams sharing leaf-to-spine links, another faulty port, PXN off at scale. Check port counters during the 16-node run; then an 8-node single-leaf run if needed.
+- Is l50151 slow (war story #3)? A 2-node nccl-tests run with l50151 + a known-good node would tell (~5 min). Until then, exclude it from benchmarks: `--exclude=l50060,l50151`.

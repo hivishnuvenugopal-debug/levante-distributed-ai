@@ -23,6 +23,15 @@ Running log of things that broke and how they were fixed (symptom → cause → 
 - **Fix:** exclude the node (`sbatch --exclude=l50060 ...`) and report the port to DKRZ support. `--switches=1` is not needed; keep recording placement with every result.
 - **Side note, explained by job 29442847:** with 2.32.7, PXN off also means `use ring PXN 0 GDR 0`: no GPUDirect RDMA on the rings, ~55% slower (4.4 vs 2.8 ms). PXN on gives `PXN 1 GDR 1`. 2.26.2 keeps `GDR 1` with PXN off.
 
+## 3. 8 nodes looked 42% slower than 4: one bad run, not scale (2026-12-02)
+- **Symptom (job 29443272):** ring collectives (all_reduce, reduce_scatter, all_gather) reached ~26 GB/s busbw at 8 GB on 8 nodes, vs ~44 GB/s on 2 and 4 nodes. alltoall 8.8 GB/s.
+- **Suspected first:** leaf-to-spine links shared by many streams, another faulty port, or PXN off hurting at scale.
+- **16 nodes (job 29443273, 3 leaf switches):** ~44 GB/s again (all_reduce 43.7). All 32 IB ports read 0 errors at the start. So it is not scale or the spine.
+- **8-node rerun (job 29444639, 2 leaf switches):** 43.5 GB/s all_reduce, alltoall 10.4. All 16 ports clean.
+- **Which node:** the slow run used l50063, l50075, l50078, l50118, l50121, l50151, l50154, l50157. All but **l50151** were in one of the two fast runs. So l50151 is the prime suspect; a one-off congestion event cannot be ruled out. Its counters could not be read: the job had ended (counters can only be read through a running job on that node).
+- **Fix for now:** `--exclude=l50060,l50151` for benchmarks. Next: a 2-node run with l50151 and read its port counters during the run.
+- **Lesson:** a single run per node count is not enough; a result that breaks the trend gets rerun on other nodes before it is explained.
+
 ## (minor) allreduce benchmark overflowed (2026-12-02)
 - **Symptom:** the benchmark summed `torch.ones` in place 60 times, so values grew as world_size^60. That is `inf` in fp32 from 8 GPUs up.
 - **Fix:** `ReduceOp.AVG` in the timed loop, so values stay 1.0 (kept in `scripts/allreduce.py`).
