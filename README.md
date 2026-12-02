@@ -1,0 +1,53 @@
+# levante-distributed-ai
+
+Distributed GPU training and inference experiments on the DKRZ Levante GPU partition
+(4 × NVIDIA A100-SXM4-80GB per node, 2 × HDR200 InfiniBand per node).
+
+Current stage: environment setup and NCCL communication tests. Next: NCCL sweeps,
+Megatron-LM dense/MoE scaling, profiling, fault tolerance, multi-node inference.
+
+## Layout
+
+```
+configs/nccl.env              NCCL settings shared by all launchers
+scripts/allreduce.py          AllReduce correctness check + timing (commented, minimal)
+scripts/launch.sbatch         Slurm launcher, one task per GPU, NUMA-aware CPU binding
+scripts/inspect_node.sh       Records GPU/NIC/NUMA topology of a GPU node
+scripts/env_module.sh         Environment for the Levante pytorch/2.5.1 module
+scripts/pull_container.sh     Pulls an NGC PyTorch image to a Singularity .sif
+scripts/get_nccl.sh           Downloads a newer NCCL build to preload into the module
+scripts/experiments/          2-node NCCL settings matrix, NCCL version comparison, FUSE check
+results/topology/             Raw node topology output
+notes.md                      System facts, topology, open questions
+war_stories.md                Problems found and how they were fixed
+```
+
+## Running
+
+```bash
+sbatch scripts/inspect_node.sh                                    # node topology -> results/topology/
+sbatch -N1 scripts/launch.sbatch scripts/allreduce.py             # 1 node, 4 GPUs
+sbatch -N2 scripts/launch.sbatch scripts/allreduce.py             # 2 nodes, 8 GPUs
+sbatch --switches=1 scripts/experiments/nccl_2node_matrix.sbatch  # NCCL settings comparison
+```
+
+Container instead of the module: `scripts/pull_container.sh 26.11` on a login node, then
+`SIF=containers/pytorch_26.11.sif sbatch ...`. Logs go to `logs/`.
+
+## Results so far
+
+64 MiB float32 AllReduce, PyTorch 2.5.1 module (NCCL 2.26.2):
+
+| Setup | Time per AllReduce |
+|---|---|
+| 1 node, 4 GPUs (NVLink) | 0.56 ms |
+| 2 nodes, same leaf switch, one IB port, PXN off | 3.3 ms |
+| 2 nodes, same leaf switch, both IB ports, PXN off | 2.84 ms |
+| 2 nodes, different leaf switches (through the spine) | 6.5 ms |
+
+Findings so far:
+- NCCL 2.26.2 crashes on 2 nodes with PXN enabled (`NCCL_PXN_DISABLE=1` is required). NCCL 2.32.7 does not crash.
+- Using both IB ports is about 15% faster than one.
+- Node placement matters more than NCCL version or settings.
+
+Details in [war_stories.md](war_stories.md) and [notes.md](notes.md).

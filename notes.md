@@ -1,0 +1,52 @@
+# Notes
+
+## Levante limits (checked 2026-12-02 from a login node)
+
+| Item | Value | Effect |
+|---|---|---|
+| GPU nodes | 63 in `gpu`: 59 × 4×A100-80GB (`a100_80`), 4 × 4×A100-40GB (`a100_40`); 256 CPUs, ~515 GB RAM each | Request `--gpus-per-node=a100_80:4`. 4 GPUs/node, so TP>4 always crosses nodes |
+| Wall time | 12 h max; no MaxNodes limit | 16-node runs are allowed; queue wait is the risk |
+| Account | GPU jobs: `--account=bm1233_gpu` | `bm1233` is the CPU account |
+| Billing | GPU weight 64, CPU 1.0: 1 node-h = 4×64 + 256 = 512 units | ~150 node-h ≈ 77k units |
+| Containers | no apptainer; `module load singularity/3.8.5-gcc-11.2.0` | old release: test `--nv` early |
+| /work | filesystem ~99% full (~16 TB free) | keep .sif + caches small; cache on /scratch |
+| Login-node NICs | mlx5_0 = 25G Ethernet, mlx5_1 = Ethernet (down), mlx5_2 = HDR IB 100G | GPU nodes may differ: see `results/topology/` |
+| Module PyTorch | `pytorch/2.5.1`: torch 2.5.1, CUDA 12.6, NCCL 2.25.1, no MPI backend | fine for smoke tests; Megatron work uses the NGC container |
+
+## GPU node topology (l50024, a100_80, job 29441307, 2026-12-02)
+
+Raw output: `results/topology/l50024.txt`.
+
+```
+            socket 0 (NUMA 0-3)                     socket 1 (NUMA 4-7)
+   NUMA1: cpus 16-31,144-159           NUMA3: 48-63     NUMA5: 80-95      NUMA7: cpus 112-127,240-255
+   [mlx5_0 ib0 HDR200]--PIX--[GPU1]    [GPU0]           [GPU3]    [GPU2]--PIX--[mlx5_1 ib1 HDR200]
+                               \__________\_______NVLink all-to-all_____/________/
+                                   NV4 per pair = 4 links x 25 GB/s = 100 GB/s per direction
+```
+
+| Item | Value |
+|---|---|
+| GPUs | 4 × A100-SXM4-80GB, 12 NVLink3 links each (300 GB/s per direction per GPU), all pairs NV4 |
+| Driver | 580.178.04, CUDA 13.0. Any NGC container with CUDA 12.x or 13.x runs natively |
+| NICs | mlx5_0 (ib0) + mlx5_1 (ib1), both InfiniBand 4X HDR 200 Gb/s, so 2 × 25 GB/s per node |
+| GPU → NUMA | GPU0→3, GPU1→1, GPU2→7, GPU3→5 (matches Slurm GRES sockets 1,3,5,7) |
+| GPU ↔ NIC | GPU1–mlx5_0 PIX, GPU2–mlx5_1 PIX; GPU0 and GPU3 are SYS to both NICs |
+| GPUDirect RDMA | `nvidia_peermem` and `gdrdrv` loaded |
+| CPU | 2 × EPYC 7763, 64 cores each, SMT 2, 8 NUMA domains of 16 cores |
+| Missing on node | `ibv_devinfo` (rdma-core tools not installed; sysfs was used instead) |
+
+What follows from this:
+- **`NCCL_IB_HCA=mlx5_0:1` (old setup script) uses one of the two HDR ports**, which costs ~15%: 3.3 ms vs 2.84 ms per 64 MiB AllReduce on 2 nodes with both ports (job 29441874). `configs/nccl.env` now lists both.
+- **Only 2 of 4 GPUs have a local NIC.** PXN would route GPU0/GPU3 over NVLink to GPU1/GPU2. But PXN crashes the module's NCCL 2.26.2 on 2 nodes (war story #1), so `NCCL_PXN_DISABLE=1` is required for now.
+- **CPU binding:** `launch.sbatch` binds local rank i to NUMA domain [3,1,7,5][i] (`--cpu-bind=map_ldom`). The previous block binding put rank 1 (GPU1, NUMA1) on the wrong socket.
+- **Reading 2-node busbw:** the nccl-tests busbw formula 2(n-1)/n assumes a flat ring over all 8 GPUs. NCCL actually keeps most traffic on NVLink, so busbw can exceed one NIC's 25 GB/s (mlx5_0 only gave 35.9 GB/s). Compare settings against each other, not against the NIC line rate.
+
+## Network placement (from `scontrol show topology`)
+- GPU nodes sit on 6 leaf switches (isw50000-50002, isw50100-50102), 9-11 nodes each, joined by spine isw50105.
+- 2-node AllReduce of 64 MiB: same leaf 2.84 ms, across the spine 6.5 ms (war story #2). Use `--switches=1` for comparisons; always log the leaf switches.
+
+## Open questions
+- Is the layout the same on every a100_80 node? Spot-check another node's `nvidia-smi topo -m` in the 2-node run.
+- With 2.32.x on one leaf: is PXN on faster than off? Why does 2.32.7 report `GDR 0`?
+- How variable is cross-spine bandwidth (other jobs' traffic)? Repeat runs at different times.

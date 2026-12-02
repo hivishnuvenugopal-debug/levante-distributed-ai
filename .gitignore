@@ -1,0 +1,10 @@
+containers/
+*.sif
+*.nsys-rep
+*.sqlite
+results/raw/
+logs/*
+!logs/.gitkeep
+slurm-*.out
+__pycache__/
+deps/
