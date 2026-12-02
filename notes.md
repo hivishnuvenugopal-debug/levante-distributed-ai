@@ -44,7 +44,7 @@ What follows from this:
 
 ## Network placement (from `scontrol show topology`)
 - GPU nodes sit on 6 leaf switches (isw50000-50002, isw50100-50102), 9-11 nodes each, joined by spine isw50105.
-- 2-node AllReduce of 64 MiB: same leaf 2.84 ms, across the spine 6.5 ms (war story #2). Use `--switches=1` for comparisons; always log the leaf switches.
+- 2-node AllReduce of 64 MiB: 2.84 ms on good nodes. The 6.5 ms runs all included **l50060**, whose `mlx5_1` port logs receive errors (war story #2). Exclude it with `--exclude=l50060`. Crossing the spine costs <1% for large messages and 6-12% at 1 MB (job 29443422), so `--switches=1` is not needed. Still log the leaf switches.
 
 ## Decision (2026-12-02): runtime for the next steps
 - Use the Levante `pytorch/2.5.1` module with its NCCL 2.26.2 (PXN off, both IB ports).

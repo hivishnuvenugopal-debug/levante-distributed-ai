@@ -28,7 +28,7 @@ war_stories.md                Problems found and how they were fixed
 sbatch scripts/inspect_node.sh                                    # node topology -> results/topology/
 sbatch -N1 scripts/launch.sbatch scripts/allreduce.py             # 1 node, 4 GPUs
 sbatch -N2 scripts/launch.sbatch scripts/allreduce.py             # 2 nodes, 8 GPUs
-sbatch --switches=1 scripts/experiments/nccl_2node_matrix.sbatch  # NCCL settings comparison
+sbatch --exclude=l50060 scripts/experiments/nccl_2node_matrix.sbatch  # NCCL settings comparison
 ```
 
 Container instead of the module: `scripts/pull_container.sh 26.11` on a login node, then
@@ -45,12 +45,13 @@ Container instead of the module: `scripts/pull_container.sh 26.11` on a login no
 | 2 nodes, same leaf switch, both IB ports, PXN off | 2.26.2 | 2.85 ms |
 | 2 nodes, same leaf switch, both IB ports, PXN on | 2.32.7 | 2.81 ms |
 | 2 nodes, same leaf switch, both IB ports, PXN off | 2.32.7 | 4.4 ms |
-| 2 nodes, different leaf switches (through the spine) | either | 6.5 ms |
+| 2 nodes, different leaf switches (through the spine) | 2.26.2 | 2.82 ms |
+| 2 nodes, one of them l50060 (faulty IB port, see war story #2) | either | 6.5 ms |
 
 Findings so far:
 - NCCL 2.26.2 crashes on 2 nodes with PXN enabled, so the module path sets `NCCL_PXN_DISABLE=1`. NCCL 2.32.7 works with PXN on; turning PXN off there also disables GPUDirect RDMA.
 - Using both IB ports is about 15% faster than one.
-- Node placement matters more than NCCL version or settings.
+- One node (l50060) has an InfiniBand port with receive errors; runs that include it are 2-2.5x slower. It is excluded from benchmarks.
 - Current runtime: the `pytorch/2.5.1` module (NCCL 2.26.2, PXN off). The NGC 26.11 image is kept for later use.
 
 Details in [war_stories.md](war_stories.md) and [notes.md](notes.md).

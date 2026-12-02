@@ -12,11 +12,14 @@ Running log of things that broke and how they were fixed (symptom → cause → 
 - **Same-leaf comparison (job 29442847, l50063+l50078 on isw50002, each case twice):** 2.26.2 PXN off 2.86/2.85 ms; 2.32.7 PXN on 2.79/2.83 ms; 2.32.7 PXN off 4.41/4.47 ms.
 - **Outcome:** newer NCCL + PXN on matches the old setup (within ~2%, run-to-run noise); no real gain for this test. PXN off is now set only for the module's NCCL 2.26.2 (`launch.sbatch`, `env_module.sh`), not in `configs/nccl.env`.
 
-## 2. Same test, 2.3x slower: nodes on different leaf switches (2026-12-02)
+## 2. Same test, 2.3x slower: bad port on l50060 (first blamed on leaf switches) (2026-12-02)
 - **Symptom:** NCCL 2.32.7 looked 2.4x slower than 2.26.2 (6.7 ms vs 2.84 ms per 64 MiB, 2 nodes).
 - **Check (job 29442806):** both versions back to back on the same nodes: 2.26.2 6.50 ms, 2.32.7 6.69 ms. The version was not the cause.
-- **Cause:** placement. Fast runs had both nodes on one leaf switch (l50118+l50121 on isw50101: 2.84 ms). Slow runs crossed the spine (l50060 on isw50002, l50145 on isw50101: 6.5-6.7 ms). The spine links are shared with other jobs.
-- **Fix for tests:** `sbatch --switches=1@01:00:00 ...` (same leaf; wait at most 1 h). The matrix log now prints each node's leaf switch. GPU leaves hold 9-11 nodes, so 16-node runs will always cross the spine: record placement with every scaling result.
+- **First explanation (placement):** fast runs had both nodes on one leaf switch (l50118+l50121 on isw50101: 2.84 ms). Slow runs crossed the spine (l50060 on isw50002, l50145 on isw50101: 6.5-6.7 ms).
+- **Revised (nccl-tests, job 29443271):** 4 nodes on ONE leaf (l50060, l50063, l50075, l50078) were also slow: all_reduce busbw 18 GB/s vs 44 GB/s on 2 nodes. The common factor in every slow run is **l50060**. Its `mlx5_1` port showed `port_rcv_errors`=549, rising to 550 during the run, plus 2 `port_xmit_discards`. Every other port read 0. Receive errors force retransmissions, slowing any NCCL ring through that node.
+- **How it was read:** compute nodes refuse ssh, so a tiny extra step ran inside the job: `srun --jobid=<job> --overlap ... cat /sys/class/infiniband/*/ports/1/counters/port_rcv_errors`.
+- **Spine ruled out (job 29443422):** l50063 (isw50002) + l50118 (isw50101), two nodes that were fast before, on different leaves. Large messages are within 1% of the same-leaf pair (all_reduce 8 GB: 43.8 vs 44.2 GB/s). 1 MB messages are 6-12% slower (one extra switch hop). So l50060 caused the slowdown, not the spine.
+- **Fix:** exclude the node (`sbatch --exclude=l50060 ...`) and report the port to DKRZ support. `--switches=1` is not needed; keep recording placement with every result.
 - **Side note, explained by job 29442847:** with 2.32.7, PXN off also means `use ring PXN 0 GDR 0`: no GPUDirect RDMA on the rings, ~55% slower (4.4 vs 2.8 ms). PXN on gives `PXN 1 GDR 1`. 2.26.2 keeps `GDR 1` with PXN off.
 
 ## (minor) allreduce benchmark overflowed (2026-12-02)
