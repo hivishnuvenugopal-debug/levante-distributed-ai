@@ -57,6 +57,16 @@ What follows from this:
 - Driver setting `RmProfilingAdminOnly: 0`, so GPU counters are open to normal users.
 - Tested on one GPU with `scripts/experiments/profiler_check.sbatch`: nsys timeline with NVTX, nsys `--gpu-metrics-devices` (627k samples), nsys `--nic-metrics` (IB counters of both ports), and ncu on one kernel all work.
 
+## nccl-tests so far (8 GB messages, busbw GB/s, NCCL 2.26.2, PXN off, l50060 excluded)
+| Nodes | all_reduce | reduce_scatter | all_gather | alltoall | Job |
+|---|---|---|---|---|---|
+| 1 | 229.7 | 221.2 | 203.5 | 211.0 | 29443191 |
+| 2 | 44.2 | 44.3 | 43.9 | 17.2 | 29443213 |
+| 4 | 43.8 | 43.9 | 43.6 | 12.4 | 29443421 |
+| 8 | 25.7 | 25.8 | 25.7 | 8.8 | 29443272 |
+
+All data in `results/nccl_tests.csv`. The 8-node drop (-42% for ring collectives) is unexplained. Those nodes span 3 leaf switches; the 4 nodes checked during job 29443421 showed clean ports.
+
 ## Open questions
 - Is the layout the same on every a100_80 node? Spot-check another node's `nvidia-smi topo -m` in the 2-node run.
-- How variable is cross-spine bandwidth (other jobs' traffic)? Repeat runs at different times.
+- Why does ring busbw drop from ~44 to ~26 GB/s between 4 and 8 nodes? Candidates: many streams sharing leaf-to-spine links, another faulty port, PXN off at scale. Check port counters during the 16-node run; then an 8-node single-leaf run if needed.
