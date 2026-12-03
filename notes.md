@@ -126,6 +126,46 @@ bf16, distributed optimizer, mock data. Mean of steps 15-50 (steps settle from s
 - Loss on mock data is not meaningful (random-but-repeating tokens can be memorised). TP=2 stayed at ~8.0 while TP=1/4
   fell to ~1.2-1.6; only worth a look if it shows up again with real data (Day 5).
 
+## Estimator: picking the sweep configs (`scripts/estimate.py`, 2026-12-03)
+`python3 scripts/estimate.py` (login node, no module) estimates per GPU: memory (weights, fp32 grads, distributed-optimizer
+state, activations with sequence parallel and fused attention, fp32 logits), bytes per step sent by each group (TP, PP, EP,
+DP) and over which link (Megatron rank order tp-cp-ep-dp-pp: a group spanning <= 4 consecutive ranks stays on NVLink), and
+a step time from our measured 187 TFLOP/s/GPU and nccl-tests bandwidths (NVLink ~140, IB ~40, IB alltoall ~12 GB/s).
+No overlap is assumed, so step times are upper bounds meant for ranking.
+
+Check against job 29452172 (1.3B, 1 node): parameter counts exact; memory 2-2.5 GB too high; TP=2/4 step time 1.64/2.00 s vs
+2.01/2.29 s measured. Smaller matrix multiplications under TP are not modelled, so TP > 1 looks better than it is.
+
+Shortlist, dense GPT 2.7B (32 layers, hidden 2560) on 4 nodes, global batch 256 x 2048, micro-batch 4, no recompute
+(all fit; recompute only needed if memory turns out higher):
+
+| TP | PP | DP | Memory GB | Main communication | Est. tok/s/GPU |
+|---|---|---|---|---|---|
+| 1 | 1 | 16 | 41 | DP 14.7 GB over IB | 10,000 |
+| 2 | 1 | 8 | 22 | TP 43 GB NVLink, DP 6.9 GB IB | 9,700 |
+| 1 | 2 | 8 | 34 | DP 7.1 GB IB; bubble 12% | 9,500 |
+| 2 | 2 | 4 | 18 | TP 43 GB NVLink; bubble 6% | 9,400 |
+| 1 | 4 | 4 | 30 | DP stays on NVLink; bubble 19% | 9,300 |
+| 2 | 4 | 2 | 16 | TP 43 GB NVLink; bubble 9% | 9,300 |
+| 4 | 1 | 4 | 12 | TP 129 GB NVLink | 8,400 |
+| 4 | 2 | 2 | 10 | TP 129 GB NVLink | 8,300 |
+
+Plus the plan's deliberate TP=8 run (TP across 2 nodes over IB) to measure the NVLink vs IB penalty.
+
+Shortlist, MoE (1.3B base, 8 experts, top-2, 6.9B parameters in total) on 4 nodes, same batch:
+
+| TP | EP | DP | Memory GB | Main communication | Est. tok/s/GPU |
+|---|---|---|---|---|---|
+| 1 | 4 | 16 | 40 | EP all-to-all 19 GB NVLink, DP 9.9 GB IB | 12,300 |
+| 2 | 2 | 8 | 28 | TP 26 GB + EP 13 GB NVLink | 11,800 |
+| 1 | 2 | 16 | 50 | DP 19.6 GB IB | 11,400 |
+| 2 | 1 | 8 | 37 | DP 18.2 GB IB | 11,200 |
+| 1 | 1 | 16 | 69 | DP 38.9 GB IB; close to the memory limit | 10,000 |
+| 2 | 4 | 8 | 23 | EP all-to-all over IB (TP x EP = 8 > 4 GPUs): 1.6 s | 7,800 |
+
+What the estimates say: keep TP and EP groups inside a node (TP x EP <= 4); the last MoE row shows the cost of an
+all-to-all over IB. For a 2.7B dense model, plain DP is expected to win; TP and PP only buy memory here.
+
 ## Profilers (checked 2026-12-02, job 29443821)
 - `module load nvhpc/26.1-gcc-13.4.0`: Nsight Systems 2025.6.1 (`nsys`), Nsight Compute 2025.4 (`ncu`). The `ncu` in the pytorch module is a broken stub.
 - Driver setting `RmProfilingAdminOnly: 0`, so GPU counters are open to normal users.
