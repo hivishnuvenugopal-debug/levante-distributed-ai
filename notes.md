@@ -51,6 +51,80 @@ What follows from this:
   NCCL 2.32.7 with PXN on was not faster (2.81 vs 2.85 ms per 64 MiB, same leaf; job 29442847).
 - Keep `containers/pytorch_26.11.sif` (PyTorch 2.15, CUDA 13.5, NCCL 2.32.6) for later, e.g. when Megatron-LM or
   Transformer Engine need it. Running it needs a once-per-node unpack (Singularity 3.8 here cannot mount .sif).
+- **Update 2026-12-03:** training (Megatron-LM, from Day 4) uses the container, see the next section.
+  nccl-tests and `allreduce.py` results above stay the baseline: both NCCL versions gave the same speed.
+
+## Training stack: container + Megatron-LM (2026-12-03)
+
+| Part | Version | Where |
+|---|---|---|
+| Container | NGC PyTorch 26.11: PyTorch 2.15, CUDA 13.5, NCCL 2.32.6, Transformer Engine 2.21, Apex, Python 3.12 | `containers/pytorch_26.11.sif` (9.9 GB, git-ignored) |
+| Megatron-LM | tag `core_v0.20.1` (2026-11-19, last release before the container; needs modelopt >= 0.47, container has 0.47.1) | `deps/Megatron-LM` (96 MB, git-ignored), from `scripts/get_megatron.sh` |
+| Not in the module | Megatron, Transformer Engine, Apex, FlashAttention are all missing from `pytorch/2.5.1` | reason for the container |
+
+How a training job runs (`scripts/megatron_gpt.sbatch`, container steps in `scripts/container.sh`):
+
+```
+ LOGIN NODE (once)                                  SHARED LUSTRE: /work (repo)
+ ─────────────────                                  ───────────────────────────
+ scripts/get_megatron.sh ──── git clone ─────────►  deps/Megatron-LM/            (Python code + compiled
+   └─ make helpers_cpp (inside the container)                                    C++ data helper)
+ scripts/pull_container.sh ── singularity pull ──►  containers/pytorch_26.11.sif (9.9 GB, read-only)
+ sbatch scripts/megatron_gpt.sbatch                 results/raw/megatron/<job>/tp<N>.log  (output)
+                                                              ▲            │
+ GPU NODE (per job, repeated on every node)                   │ writes     │ reads .sif + Megatron code
+ ──────────────────────────────────────────                   │            ▼
+ step 1  srun, 1 task per node                       ┌──────────────────────────────────────────────┐
+         singularity build --sandbox  .sif ────────► │ /tmp/$USER-pytorch-<job>/  (25 GB unpacked)    │
+         ~1 min, once per node                       │ /tmp is RAM (tmpfs): uses 25 of 512 GB         │
+                                                     └──────────────────────────────────────────────┘
+ step 2  srun, 4 tasks per node, --cpu-bind=map_ldom:3,1,7,5                  │ all 4 tasks start
+         each task: singularity exec --nv -B /work,/scratch <sandbox>         │ from it in ~3 s
+                    RANK=SLURM_PROCID  WORLD_SIZE=SLURM_NTASKS  LOCAL_RANK=SLURM_LOCALID
+                    python pretrain_gpt.py   (PYTHONPATH=deps/Megatron-LM, PYTHONNOUSERSITE=1)
+         ┌────────────────┬────────────────┬────────────────┬────────────────┐
+         │ rank 0         │ rank 1         │ rank 2         │ rank 3         │  local rank = GPU
+         │ CPUs NUMA 3    │ CPUs NUMA 1    │ CPUs NUMA 7    │ CPUs NUMA 5    │
+         │ GPU0           │ GPU1           │ GPU2           │ GPU3           │
+         └───────┬────────┴───────┬────────┴───────┬────────┴───────┬────────┘
+                 └──── NVLink (NV4 every pair): TP and same-node traffic ───┘
+                                  │ GPU1 ── mlx5_0     GPU2 ── mlx5_1   (PIX)
+                                  ▼ NCCL 2.32.6 in the container: PXN on (GPU0/GPU3 send via GPU1/GPU2),
+                   InfiniBand HDR200 x 2 ── to the other nodes (DP / PP traffic from 2 nodes up)
+ step 3  srun, 1 task per node: rm -rf the sandbox (frees the 25 GB of RAM)
+```
+
+How Megatron places the 4 ranks of one node into groups (rank order tp-cp-ep-dp-pp: TP groups are
+consecutive ranks, so they always sit on one node and use NVLink):
+
+| TP | TP groups (split each layer) | DP groups (same weights, different data) | Grad. accumulation (64 / (4 × DP)) |
+|---|---|---|---|
+| 1 | {0} {1} {2} {3} | {0,1,2,3} | 4 |
+| 2 | {0,1} {2,3} | {0,2} {1,3} | 8 |
+| 4 | {0,1,2,3} | each rank alone | 16 |
+
+Settings that come from the hardware or Megatron, not from tuning:
+- `CUDA_DEVICE_MAX_CONNECTIONS=1`: Megatron needs it for TP (communication runs in the order it is issued).
+- No `NCCL_PXN_DISABLE` in the container: with NCCL 2.32.x it would also turn off GPUDirect RDMA (war story #1).
+- The job env (Slurm, NCCL_*, PYTHONPATH) passes into the container; `/home` is visible too, hence `PYTHONNOUSERSITE=1`.
+- `TRITON_LIBCUDA_PATH=/.singularity.d/libs` (in `container.sh`): without it, Triton (`torch.compile`) cannot find the
+  driver library and every run stops at the first compiled kernel (job 29452075).
+
+## Megatron GPT ~1.3B on 1 node (job 29452172, 2026-12-03)
+24 layers, hidden 2048, 16 heads, seq 2048, 1.28B parameters; global batch 64 x 2048 = 131k tokens per step, micro-batch 4,
+bf16, distributed optimizer, mock data. Mean of steps 15-50 (steps settle from step 10). Logs: `results/raw/megatron/29452172/`.
+
+| TP | DP | Time per step | Tokens/s (node) | Tokens/s per GPU | TFLOP/s per GPU | MFU (of 312) | Peak memory per GPU |
+|---|---|---|---|---|---|---|---|
+| 1 | 4 | 1.44 s | 90,800 | 22,700 | 187 | 60% | 24.2 GB |
+| 2 | 2 | 2.01 s | 65,400 | 16,300 | 135 | 43% | 12.8 GB |
+| 4 | 1 | 2.29 s | 57,300 | 14,300 | 118 | 38% | 7.0 GB |
+
+- TP=1 is fastest: the 1.3B model fits one 80 GB GPU easily, so splitting layers only adds communication
+  (TP all-reduces in every layer over NVLink) and smaller, less efficient matrix multiplications.
+- TFLOP/s is Megatron's count. A hand count (6 x params + attention, per token) gives ~200 TFLOP/s for TP=1, so 187 is plausible.
+- Loss on mock data is not meaningful (random-but-repeating tokens can be memorised). TP=2 stayed at ~8.0 while TP=1/4
+  fell to ~1.2-1.6; only worth a look if it shows up again with real data (Day 5).
 
 ## Profilers (checked 2026-12-02, job 29443821)
 - `module load nvhpc/26.1-gcc-13.4.0`: Nsight Systems 2025.6.1 (`nsys`), Nsight Compute 2025.4 (`ncu`). The `ncu` in the pytorch module is a broken stub.

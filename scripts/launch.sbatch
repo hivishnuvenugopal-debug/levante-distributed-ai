@@ -31,8 +31,12 @@ export OMP_NUM_THREADS=${OMP_NUM_THREADS:-8}
 echo "job=$SLURM_JOB_ID nodes=$SLURM_JOB_NODELIST tasks=$SLURM_NTASKS master=$MASTER_ADDR:$MASTER_PORT sif=${SIF:-<module>}"
 
 if [ -n "${SIF:-}" ]; then
-  module load singularity/3.8.5-gcc-11.2.0
-  runner=(singularity exec --nv -B /work,/scratch "$SIF")
+  # Container: unpack the image once per node (see scripts/container.sh for why).
+  # Its NCCL (2.32.x) keeps PXN on: there PXN off also disables GPUDirect RDMA (configs/nccl.env).
+  source scripts/container.sh
+  container_unpack
+  trap container_cleanup EXIT
+  runner=("${CONTAINER[@]}")
 else
   module load pytorch/2.5.1
   export NCCL_PXN_DISABLE=${NCCL_PXN_DISABLE:-1}   # module NCCL 2.26.2 crashes with PXN on (war story #1)
