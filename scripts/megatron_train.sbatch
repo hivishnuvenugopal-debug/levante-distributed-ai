@@ -1,17 +1,20 @@
 #!/bin/bash
 # Train a GPT model with Megatron-LM on real data (tokenized FineWeb-Edu), on several nodes, with
-# checkpoints. Day 5 runs it on 2 nodes; later days change the layout with variables:
+# checkpoints. Settings come from variables given when submitting:
 #
 #   sbatch --exclude=l50060,l50151 scripts/megatron_train.sbatch                   # Day 5 (2 nodes)
-#   RUNS="train" TP=2 PP=2 sbatch -N4 --exclude=l50060,l50151 scripts/megatron_train.sbatch
+#   RUNS=sweep MODEL=gpt2.7b GBS=256 sbatch -N4 -t 01:30:00 --exclude=l50060,l50151 \
+#       scripts/megatron_train.sbatch                                              # Day 6 (4 nodes)
 #
-# One job runs up to three trainings one after another (RUNS), so the container is unpacked and
-# the job waits in the queue only once:
+# One job runs several trainings one after another (RUNS), so the container is unpacked and the
+# job waits in the queue only once:
 #   mock    50 steps on random tokens: the speed without reading data (baseline)
 #   train   ITERS steps on real data; saves a checkpoint every SAVE_INTERVAL steps and evaluates
 #           on held-back data every 100 steps
 #   resume  loads the checkpoint of step SAVE_INTERVAL from "train" and trains to ITERS again.
 #           Its losses must match "train" for the same steps: proof that save + load are correct.
+#   sweep   one short speed run (SWEEP_ITERS steps, no evaluation, no checkpoints) for every
+#           parallel layout in CONFIGS (Day 6). scripts/parse_sweep.py makes the table.
 #
 # Needs: scripts/get_megatron.sh, scripts/get_data.sh, then scripts/tokenize.sbatch (CPU job).
 # Output: results/raw/megatron/<jobid>/<run>.log; checkpoints on /scratch (each ~23 GB).
@@ -34,10 +37,20 @@ cd "$SLURM_SUBMIT_DIR"
 RUNS=${RUNS:-"mock train resume"}
 ITERS=${ITERS:-400}                   # training steps of "train" and "resume"
 SAVE_INTERVAL=${SAVE_INTERVAL:-200}   # checkpoint every this many steps (and "resume" starts here)
+MODEL=${MODEL:-gpt1.3b}               # gpt1.3b or gpt2.7b (see MODEL_ARGS below)
+GBS=${GBS:-64}                        # global batch: sequences per optimizer step
+# Parallel layout of mock, train and resume:
 TP=${TP:-1}                           # tensor parallel size (inside a node: 1, 2 or 4)
 PP=${PP:-1}                           # pipeline parallel size (stages, may span nodes)
 MBS=${MBS:-4}                         # micro-batch: sequences per GPU per forward/backward
-GBS=${GBS:-64}                        # global batch: sequences per optimizer step
+RECOMPUTE=${RECOMPUTE:-none}          # none, or full: recompute activations in the backward pass
+# Layouts of "sweep", one "TP,PP,MBS,RECOMPUTE" per entry. Default: the Day 6 list for GPT 2.7B on
+# 4 nodes: the 8 layouts scripts/estimate.py shortlists, the best one again with recompute (its
+# cost), and TP=8, whose TP group spans 2 nodes (the InfiniBand-instead-of-NVLink penalty).
+CONFIGS=${CONFIGS:-"1,1,4,none 2,1,4,none 1,2,4,none 2,2,4,none 1,4,4,none 2,4,4,none
+                    4,1,4,none 4,2,4,none 1,1,4,full 8,1,4,none"}
+SWEEP_ITERS=${SWEEP_ITERS:-60}        # steps per sweep run (steady speed from about step 10)
+SWEEP_DATA=${SWEEP_DATA:-real}        # real or mock data for the sweep
 
 # ----- Software: NGC PyTorch container + Megatron-LM on the Python path -----
 SIF=${SIF:-containers/pytorch_26.11.sif}
@@ -73,23 +86,37 @@ CKPT_DIR=$SCRATCH/checkpoints/$SLURM_JOB_ID
 CACHE_DIR=$SCRATCH/megatron-cache
 
 # ----- The model and training settings -----
-# Same model as Day 4: 24 layers x hidden 2048 x 16 heads, sequence 2048 tokens. With GPT-2's
-# vocabulary (50257) it has ~1.3B parameters.
-MODEL_ARGS=(
-  --num-layers 24 --hidden-size 2048 --num-attention-heads 16
-  --seq-length 2048 --max-position-embeddings 2048
-)
+# Sequence 2048 tokens; GPT-2's vocabulary (50257).
+case $MODEL in
+  # Same shape as Day 4: ~1.3B parameters (GPT-3 "XL" shape).
+  gpt1.3b) MODEL_ARGS=(--num-layers 24 --hidden-size 2048 --num-attention-heads 16) ;;
+  # GPT-3 2.7B shape: the Day 6-7 dense model (scripts/estimate.py).
+  gpt2.7b) MODEL_ARGS=(--num-layers 32 --hidden-size 2560 --num-attention-heads 32) ;;
+  *) echo "unknown MODEL=$MODEL"; exit 1 ;;
+esac
+MODEL_ARGS+=(--seq-length 2048 --max-position-embeddings 2048)
 TRAIN_ARGS=(
-  --micro-batch-size "$MBS" --global-batch-size "$GBS"
-  --tensor-model-parallel-size "$TP" --pipeline-model-parallel-size "$PP"
+  --global-batch-size "$GBS"
   --lr 3e-4 --min-lr 3e-5 --lr-decay-style cosine
   --lr-warmup-iters 50                  # real data: ramp the learning rate up slowly at the start
   --weight-decay 0.1 --clip-grad 1.0 --adam-beta1 0.9 --adam-beta2 0.95 --init-method-std 0.02
   --bf16                                # A100 has fast bfloat16 math
   --use-distributed-optimizer           # split optimizer state across the data-parallel copies
 )
-# Sequence parallel splits the remaining per-token work (layer norm, dropout) over the TP GPUs.
-[ "$TP" -gt 1 ] && TRAIN_ARGS+=(--sequence-parallel)
+
+# set_layout <tp> <pp> <mbs> <recompute>: fill LAYOUT_ARGS, the parallel settings of one run.
+set_layout() {
+  LAYOUT_ARGS=(--tensor-model-parallel-size "$1" --pipeline-model-parallel-size "$2"
+               --micro-batch-size "$3")
+  # Sequence parallel splits the remaining per-token work (layer norm, dropout) over the TP GPUs.
+  [ "$1" -gt 1 ] && LAYOUT_ARGS+=(--sequence-parallel)
+  # Full recompute: keep only each layer's input during the forward pass and compute the rest
+  # again in the backward pass. Saves activation memory, costs about one extra forward pass.
+  [ "$4" = full ] && LAYOUT_ARGS+=(--recompute-granularity full --recompute-method uniform
+                                   --recompute-num-layers 1)
+  return 0
+}
+set_layout "$TP" "$PP" "$MBS" "$RECOMPUTE"   # layout of mock, train and resume
 REAL_DATA_ARGS=(
   --data-path "$DATA"
   --split 98,2,0                        # 98% training, 2% held back for evaluation, 0% test
@@ -109,7 +136,7 @@ out="results/raw/megatron/$SLURM_JOB_ID"
 mkdir -p "$out" "$CACHE_DIR"
 {
   echo "job=$SLURM_JOB_ID nodes=$SLURM_NNODES gpus=$SLURM_NTASKS date=$(date -Is)"
-  echo "megatron=$(git -C "$MEGATRON" describe --tags) sif=$SIF TP=$TP PP=$PP MBS=$MBS GBS=$GBS"
+  echo "megatron=$(git -C "$MEGATRON" describe --tags) sif=$SIF MODEL=$MODEL GBS=$GBS"
   env | grep '^NCCL_' | sort          # the NCCL settings used
   scripts/show_placement.sh           # one line per node: its leaf switch
 } | tee "$out/placement.txt"
@@ -125,12 +152,12 @@ run_megatron() {
     "${CONTAINER[@]}" bash -c '
       export RANK=$SLURM_PROCID WORLD_SIZE=$SLURM_NTASKS LOCAL_RANK=$SLURM_LOCALID
       exec python -u '"$MEGATRON"'/pretrain_gpt.py "$@"' _ \
-      "${MODEL_ARGS[@]}" "${TRAIN_ARGS[@]}" "${LOG_ARGS[@]}" "$@" \
+      "${MODEL_ARGS[@]}" "${TRAIN_ARGS[@]}" "${LAYOUT_ARGS[@]}" "${LOG_ARGS[@]}" "$@" \
     > "$out/$name.log" 2>&1
   echo "exit code $? ($(date +%T))"
   # Short summary in the job log: last progress line, peak memory, checkpoint times.
   grep 'elapsed time per iteration' "$out/$name.log" | tail -1
-  grep -m1 'max allocated' "$out/$name.log"
+  grep 'max allocated' "$out/$name.log" | tail -1     # later reports include later peaks
   grep -E 'save-checkpoint|load-checkpoint' "$out/$name.log" | grep -v '^ *$' | head -4
 }
 
@@ -151,5 +178,16 @@ for run in $RUNS; do
       run_megatron resume "${REAL_DATA_ARGS[@]}" --train-iters "$ITERS" \
         --eval-interval 100 --eval-iters 10 \
         --load "$CKPT_DIR" --ckpt-step "$SAVE_INTERVAL" ;;
+    sweep)
+      data_args=("${REAL_DATA_ARGS[@]}")
+      [ "$SWEEP_DATA" = mock ] && data_args=("${MOCK_DATA_ARGS[@]}")
+      for config in $CONFIGS; do
+        IFS=, read -r tp pp mbs recompute <<< "$config"     # "2,1,4,none" -> 4 variables
+        set_layout "$tp" "$pp" "$mbs" "$recompute"
+        # Speed only: no evaluation, no checkpoints. A layout that does not fit in memory fails
+        # alone (exit code in the job log); the loop goes on with the next one.
+        run_megatron "sweep_tp${tp}_pp${pp}_mbs${mbs}_${recompute}" "${data_args[@]}" \
+          --train-iters "$SWEEP_ITERS" --eval-iters 0 --eval-interval 100000
+      done ;;
   esac
 done
