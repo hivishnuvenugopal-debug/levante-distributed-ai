@@ -20,7 +20,7 @@ OUT = "plots/nccl_busbw_vs_size.png"
 #   - job 29443422 (2 nodes) was the cross-leaf check; it matches 29443213 within 1%
 #   - job 29443272 (8 nodes) reached only ~26 GB/s; the rerun 29444639 on other nodes reached
 #     ~44 GB/s like every other node count, so the first run had a node/link problem
-#     (most likely l50151, the only node of it not in a healthy run; war_stories.md #3)
+#     (node l50151, confirmed slow by the 2-node check 29444703; war_stories.md #3)
 RUNS = {2: 29443213, 4: 29443421, 8: 29444639, 16: 29443273}
 
 # The 1-node run (job 29443191) uses only NVLink inside one node and reaches ~230 GB/s.
@@ -85,7 +85,7 @@ handles, labels = axes[0, 0].get_legend_handles_labels()
 # Legend on its own row under the subtitle, so it does not cover any text.
 fig.legend(handles, labels, loc="upper left", bbox_to_anchor=(0.055, 0.915), ncol=len(RUNS),
            frameon=False, fontsize=9.5, labelcolor=TEXT)
-fig.text(0.06, 0.01, "NCCL 2.26.2, PXN off, both HDR200 ports per node; nodes l50060 (faulty IB port) and l50151 (suspect) not used.\n"
+fig.text(0.06, 0.01, "NCCL 2.26.2, PXN off, both HDR200 ports per node; nodes l50060 (faulty IB port) and l50151 (slow) not used.\n"
          "Jobs: " + ", ".join(f"{n} nodes {j}" for n, j in RUNS.items()) + ". Data: results/nccl_tests.csv",
          fontsize=8, color=TEXT_2ND)
 

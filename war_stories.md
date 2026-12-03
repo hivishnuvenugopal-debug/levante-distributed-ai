@@ -23,13 +23,15 @@ Running log of things that broke and how they were fixed (symptom → cause → 
 - **Fix:** exclude the node (`sbatch --exclude=l50060 ...`) and report the port to DKRZ support. `--switches=1` is not needed; keep recording placement with every result.
 - **Side note, explained by job 29442847:** with 2.32.7, PXN off also means `use ring PXN 0 GDR 0`: no GPUDirect RDMA on the rings, ~55% slower (4.4 vs 2.8 ms). PXN on gives `PXN 1 GDR 1`. 2.26.2 keeps `GDR 1` with PXN off.
 
-## 3. 8 nodes looked 42% slower than 4: one bad run, not scale (2026-12-02)
+## 3. 8 nodes looked 42% slower than 4: slow node l50151, not scale (2026-12-02/03)
 - **Symptom (job 29443272):** ring collectives (all_reduce, reduce_scatter, all_gather) reached ~26 GB/s busbw at 8 GB on 8 nodes, vs ~44 GB/s on 2 and 4 nodes. alltoall 8.8 GB/s.
 - **Suspected first:** leaf-to-spine links shared by many streams, another faulty port, or PXN off hurting at scale.
 - **16 nodes (job 29443273, 3 leaf switches):** ~44 GB/s again (all_reduce 43.7). All 32 IB ports read 0 errors at the start. So it is not scale or the spine.
 - **8-node rerun (job 29444639, 2 leaf switches):** 43.5 GB/s all_reduce, alltoall 10.4. All 16 ports clean.
-- **Which node:** the slow run used l50063, l50075, l50078, l50118, l50121, l50151, l50154, l50157. All but **l50151** were in one of the two fast runs. So l50151 is the prime suspect; a one-off congestion event cannot be ruled out. Its counters could not be read: the job had ended (counters can only be read through a running job on that node).
-- **Fix for now:** `--exclude=l50060,l50151` for benchmarks. Next: a 2-node run with l50151 and read its port counters during the run.
+- **Which node:** the slow run used l50063, l50075, l50078, l50118, l50121, l50151, l50154, l50157. All but **l50151** were in one of the two fast runs. So l50151 was the prime suspect. Its counters could not be read: the job had ended (counters can only be read through a running job on that node).
+- **Confirmed (job 29444703, 2026-12-03):** l50151 + l50154 (l50154 was fast in the rerun) reach 25.8 GB/s all_reduce / reduce_scatter / all_gather and 13.0 GB/s alltoall at 8 GB, vs 44 and 17 GB/s for good pairs (jobs 29443213, 29443422). Same ~26 GB/s as the slow 8-node run: one slow node caps the whole ring.
+- **Different from l50060:** all IB counters on l50151 stayed at 0 during the whole run (read every 30 s, `results/raw/ib-counters/29444703.txt`), both links at 200 Gb/s, all results correct. So no bad cable/port; something caps it at ~58% (possible: degraded PCIe link to NIC or GPU, or no GPUDirect RDMA on that node). Not diagnosed further.
+- **Fix:** `--exclude=l50060,l50151` for all jobs; report l50151 to DKRZ support together with l50060.
 - **Lesson:** a single run per node count is not enough; a result that breaks the trend gets rerun on other nodes before it is explained.
 
 ## (minor) allreduce benchmark overflowed (2026-12-02)

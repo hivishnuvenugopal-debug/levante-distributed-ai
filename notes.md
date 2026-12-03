@@ -44,7 +44,7 @@ What follows from this:
 
 ## Network placement (from `scontrol show topology`)
 - GPU nodes sit on 6 leaf switches (isw50000-50002, isw50100-50102), 9-11 nodes each, joined by spine isw50105.
-- 2-node AllReduce of 64 MiB: 2.84 ms on good nodes. The 6.5 ms runs all included **l50060**, whose `mlx5_1` port logs receive errors (war story #2). Exclude it with `--exclude=l50060`. Crossing the spine costs <1% for large messages and 6-12% at 1 MB (job 29443422), so `--switches=1` is not needed. Still log the leaf switches.
+- 2-node AllReduce of 64 MiB: 2.84 ms on good nodes. The 6.5 ms runs all included **l50060**, whose `mlx5_1` port logs receive errors (war story #2). Exclude it with `--exclude=l50060`; also exclude l50151, which is slow without port errors (war story #3). Crossing the spine costs <1% for large messages and 6-12% at 1 MB (job 29443422), so `--switches=1` is not needed. Still log the leaf switches.
 
 ## Decision (2026-12-02): runtime for the next steps
 - Use the Levante `pytorch/2.5.1` module with its NCCL 2.26.2 (PXN off, both IB ports).
@@ -69,8 +69,7 @@ What follows from this:
 All data in `results/nccl_tests.csv`, plot in `plots/nccl_busbw_vs_size.png` (`scripts/plot_nccl_tests.py`).
 - Ring collectives hold ~44 GB/s busbw from 2 to 16 nodes; more nodes only need larger messages to get there.
 - alltoall drops with node count (17 -> 12 -> 10 -> 10 GB/s): a larger share of its data leaves the node.
-- The first 8-node run (job 29443272) reached only ~26 GB/s; the rerun on other nodes reached 43.5 (war story #3). It is kept in the CSV but left out of the table and plot.
+- The first 8-node run (job 29443272) reached only ~26 GB/s; the rerun on other nodes reached 43.5 (war story #3): node l50151 caps every ring at ~26 GB/s without any IB port errors (2-node check, job 29444703). Both runs are kept in the CSV but left out of the table and plot. Exclude it: `--exclude=l50060,l50151`.
 
 ## Open questions
 - Is the layout the same on every a100_80 node? Spot-check another node's `nvidia-smi topo -m` in the 2-node run.
-- Is l50151 slow (war story #3)? A 2-node nccl-tests run with l50151 + a known-good node would tell (~5 min). Until then, exclude it from benchmarks: `--exclude=l50060,l50151`.
