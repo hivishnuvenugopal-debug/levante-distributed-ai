@@ -34,6 +34,29 @@ Running log of things that broke and how they were fixed (symptom → cause → 
 - **Fix:** `--exclude=l50060,l50151` for all jobs; report l50151 to DKRZ support together with l50060.
 - **Lesson:** a single run per node count is not enough; a result that breaks the trend gets rerun on other nodes before it is explained.
 
+## 4. Tokenizing on a CPU node: Megatron needs a GPU driver to import (2026-12-03)
+- **Symptom (job 29469504):** the parquet -> JSON-lines step worked, then `tools/preprocess_data.py` died at import:
+  `OSError: libcuda.so.1: cannot open shared object file`, raised from `import transformer_engine`.
+- **Cause:** importing `megatron.core` imports Transformer Engine (TE), and TE loads the GPU driver library libcuda.
+  On GPU nodes `singularity --nv` provides it; CPU nodes have no driver. `megatron/core/utils.py` catches only
+  `ImportError`, not this `OSError`.
+- **First idea, failed:** a fake `transformer_engine` package that raises `ImportError`. Megatron imports TE a second
+  time without a `try` (`tensor_parallel/random.py`), so that only moved the crash.
+- **Fix:** CUDA's stub libcuda (`/usr/local/cuda/lib64/stubs/libcuda.so`, shipped for building on machines without GPUs),
+  linked as `libcuda.so.1` into a folder on `LD_LIBRARY_PATH`, only in the CPU job. It loads, and every GPU call answers
+  "no GPU". Tested on 1,000 documents on the login node, then job 29469587 tokenized all 1.46M documents in 7 min.
+- **Also found on the way:** the container lacks `transformers` / `huggingface_hub`, which Megatron's GPT-2 tokenizer
+  needs (installed to `deps/pylibs`, `scripts/get_data.sh`). The dependent training job was cancelled by Slurm when
+  the tokenize job failed (`afterok`), so it cost no GPU time.
+- **Lesson:** dry-run the exact command on a small sample on a machine like the target (here: no GPU) before the full job;
+  the login node has no GPU either, so it is a free test bed for CPU-only steps.
+
 ## (minor) allreduce benchmark overflowed (2026-12-02)
 - **Symptom:** the benchmark summed `torch.ones` in place 60 times, so values grew as world_size^60. That is `inf` in fp32 from 8 GPUs up.
 - **Fix:** `ReduceOp.AVG` in the timed loop, so values stay 1.0 (kept in `scripts/allreduce.py`).
+
+## (minor) Day 5 mock run stopped at start-up (2026-12-03)
+- **Symptom (job 29469588):** the 50-step random-data run failed with an `AssertionError` in `OptimizerParamScheduler`.
+- **Cause:** Megatron asserts that the warm-up steps (50) are fewer than the learning-rate decay steps (= training steps, 50).
+- **Fix:** the mock run now takes 60 steps; the sweep's `SWEEP_ITERS` (60) is commented with the same rule. Cost ~3 min on
+  2 nodes; the train and resume runs in the same job were not affected.

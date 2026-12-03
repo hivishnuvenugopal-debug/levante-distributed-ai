@@ -3,12 +3,14 @@
 # checkpoints. Settings come from variables given when submitting:
 #
 #   sbatch --exclude=l50060,l50151 scripts/megatron_train.sbatch                   # Day 5 (2 nodes)
+#   RUNS=mock sbatch -t 00:15:00 --exclude=l50060,l50151 scripts/megatron_train.sbatch
+#                                       # Day 5 model on random data: speed without data loading
 #   RUNS=sweep MODEL=gpt2.7b GBS=256 sbatch -N4 -t 01:30:00 --exclude=l50060,l50151 \
 #       scripts/megatron_train.sbatch                                              # Day 6 (4 nodes)
 #
 # One job runs several trainings one after another (RUNS), so the container is unpacked and the
 # job waits in the queue only once:
-#   mock    50 steps on random tokens: the speed without reading data (baseline)
+#   mock    60 steps on random tokens: the speed without reading data (baseline)
 #   train   ITERS steps on real data; saves a checkpoint every SAVE_INTERVAL steps and evaluates
 #           on held-back data every 100 steps
 #   resume  loads the checkpoint of step SAVE_INTERVAL from "train" and trains to ITERS again.
@@ -49,7 +51,8 @@ RECOMPUTE=${RECOMPUTE:-none}          # none, or full: recompute activations in 
 # cost), and TP=8, whose TP group spans 2 nodes (the InfiniBand-instead-of-NVLink penalty).
 CONFIGS=${CONFIGS:-"1,1,4,none 2,1,4,none 1,2,4,none 2,2,4,none 1,4,4,none 2,4,4,none
                     4,1,4,none 4,2,4,none 1,1,4,full 8,1,4,none"}
-SWEEP_ITERS=${SWEEP_ITERS:-60}        # steps per sweep run (steady speed from about step 10)
+SWEEP_ITERS=${SWEEP_ITERS:-60}        # steps per sweep run (steady speed from about step 10;
+                                      # must stay above the 50 warm-up steps)
 SWEEP_DATA=${SWEEP_DATA:-real}        # real or mock data for the sweep
 
 # ----- Software: NGC PyTorch container + Megatron-LM on the Python path -----
@@ -164,8 +167,9 @@ run_megatron() {
 for run in $RUNS; do
   case $run in
     mock)
-      # No evaluation, no checkpoints: speed only.
-      run_megatron mock "${MOCK_DATA_ARGS[@]}" --train-iters 50 \
+      # No evaluation, no checkpoints: speed only. 60 steps: Megatron needs more steps than the
+      # 50 learning-rate warm-up steps, or it stops at start-up (job 29469588).
+      run_megatron mock "${MOCK_DATA_ARGS[@]}" --train-iters 60 \
         --eval-iters 0 --eval-interval 100000 ;;
     train)
       run_megatron train "${REAL_DATA_ARGS[@]}" --train-iters "$ITERS" \

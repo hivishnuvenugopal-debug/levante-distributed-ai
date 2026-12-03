@@ -3,8 +3,10 @@
 Distributed GPU training and inference experiments on the DKRZ Levante GPU partition
 (4 × NVIDIA A100-SXM4-80GB per node, 2 × HDR200 InfiniBand per node).
 
-Current stage: environment setup and NCCL communication tests. Next: NCCL sweeps,
-Megatron-LM dense/MoE scaling, profiling, fault tolerance, multi-node inference.
+Done: environment, NCCL tests on 1-16 nodes, Megatron-LM in the NGC container (1-node GPT 1.3B),
+memory/communication estimator, real data (FineWeb-Edu, GPT-2 tokenizer) and a first 2-node training run
+with checkpoint save/resume. Next: dense parallelism sweep and scaling, MoE, profiling, fault tolerance,
+multi-node inference.
 
 ## Layout
 
@@ -22,6 +24,15 @@ scripts/nccl_tests.sbatch     nccl-tests sweep (8 B - 8 GB) for all_reduce, all_
 scripts/parse_nccl_tests.py   Collects nccl-tests output into results/nccl_tests.csv
 scripts/plot_nccl_tests.py    Bandwidth plot -> plots/nccl_busbw_vs_size.png
 scripts/show_placement.sh     Prints each job node's leaf switch
+scripts/container.sh          Unpacks the NGC container once per node; defines the command that enters it
+scripts/get_megatron.sh       Megatron-LM core_v0.20.1 into deps/ (once, login node)
+scripts/megatron_gpt.sbatch   1-node GPT 1.3B on random data, one run per TP size
+scripts/estimate.py           Memory / communication / step-time estimate per parallel layout
+scripts/get_data.sh           FineWeb-Edu files, GPT-2 tokenizer, missing Python packages (once, login node)
+scripts/tokenize.sbatch       Tokenizes the corpus into Megatron's format on a CPU node
+scripts/megatron_train.sbatch Multi-node training on real data: mock / train / resume runs, or a parallelism sweep
+scripts/plot_loss.py          Loss curve + checkpoint-resume check -> plots/day5_loss.png
+scripts/parse_sweep.py        Sweep logs -> results/day6_sweep.csv and a Markdown table
 results/topology/             Raw node topology output
 notes.md                      System facts, topology, open questions
 war_stories.md                Problems found and how they were fixed
@@ -36,6 +47,10 @@ sbatch -N2 scripts/launch.sbatch scripts/allreduce.py             # 2 nodes, 8 G
 sbatch --exclude=l50060 scripts/experiments/nccl_2node_matrix.sbatch  # NCCL settings comparison
 sbatch -N8 --exclude=l50060,l50151 scripts/nccl_tests.sbatch    # nccl-tests sweep on 8 nodes
 python3 scripts/parse_nccl_tests.py && python scripts/plot_nccl_tests.py
+scripts/get_megatron.sh && scripts/get_data.sh                    # once, login node
+sbatch scripts/tokenize.sbatch                                    # CPU node -> data/
+sbatch --exclude=l50060,l50151 scripts/megatron_train.sbatch      # 2 nodes: train + resume
+python scripts/plot_loss.py <jobid>
 ```
 
 Container instead of the module: `scripts/pull_container.sh 26.11` on a login node, then
@@ -60,6 +75,19 @@ Findings so far:
 - Using both IB ports is about 15% faster than one.
 - One node (l50060) has an InfiniBand port with receive errors; runs that include it are 2-2.5x slower. It is excluded from benchmarks.
 - nccl-tests (8 GB messages): all_reduce/reduce_scatter/all_gather hold ~44 GB/s bus bandwidth from 2 to 16 nodes; alltoall falls from 17 to 10 GB/s. See `plots/nccl_busbw_vs_size.png`.
-- Current runtime: the `pytorch/2.5.1` module (NCCL 2.26.2, PXN off). The NGC 26.11 image is kept for later use.
+- Runtimes: the `pytorch/2.5.1` module (NCCL 2.26.2, PXN off) for the NCCL tests; the NGC 26.11 container
+  (NCCL 2.32.6, PXN on) with Megatron-LM for training.
+
+Megatron-LM, GPT 1.3B, global batch 64 x 2048 tokens:
+
+| Setup | Time per step | TFLOP/s per GPU | Peak memory per GPU |
+|---|---|---|---|
+| 1 node, TP1 (random data) | 1.44 s | 187 | 26.0 GiB |
+| 1 node, TP2 | 2.01 s | 135 | 14.9 GiB |
+| 1 node, TP4 | 2.29 s | 118 | 9.3 GiB |
+| 2 nodes, TP1 DP8, FineWeb-Edu | 0.90 s | 154 | 25.4 GiB |
+
+- 2 nodes keep 82% of the 1-node speed per GPU; the rest is gradient/weight communication that is not overlapped yet.
+- Loss on real data falls from 11.2 to 5.97 in 400 steps; resuming from a checkpoint reproduces the run within 0.01%.
 
 Details in [war_stories.md](war_stories.md) and [notes.md](notes.md).

@@ -116,9 +116,13 @@ bf16, distributed optimizer, mock data. Mean of steps 15-50 (steps settle from s
 
 | TP | DP | Time per step | Tokens/s (node) | Tokens/s per GPU | TFLOP/s per GPU | MFU (of 312) | Peak memory per GPU |
 |---|---|---|---|---|---|---|---|
-| 1 | 4 | 1.44 s | 90,800 | 22,700 | 187 | 60% | 24.2 GB |
-| 2 | 2 | 2.01 s | 65,400 | 16,300 | 135 | 43% | 12.8 GB |
-| 4 | 1 | 2.29 s | 57,300 | 14,300 | 118 | 38% | 7.0 GB |
+| 1 | 4 | 1.44 s | 90,800 | 22,700 | 187 | 60% | 26.0 GiB |
+| 2 | 2 | 2.01 s | 65,400 | 16,300 | 135 | 43% | 14.9 GiB |
+| 4 | 1 | 2.29 s | 57,300 | 14,300 | 118 | 38% | 9.3 GiB |
+
+Peak memory corrected 2026-12-03: the first version of this table used the first memory report (after step 1, MiB / 1000:
+24.2 / 12.8 / 7.0). The peak over the whole run is higher; Megatron's "MB" are MiB, so 1 GiB = 1024 of them.
+`scripts/parse_sweep.py` takes the largest report of all ranks.
 
 - TP=1 is fastest: the 1.3B model fits one 80 GB GPU easily, so splitting layers only adds communication
   (TP all-reduces in every layer over NVLink) and smaller, less efficient matrix multiplications.
@@ -133,38 +137,94 @@ DP) and over which link (Megatron rank order tp-cp-ep-dp-pp: a group spanning <=
 a step time from our measured 187 TFLOP/s/GPU and nccl-tests bandwidths (NVLink ~140, IB ~40, IB alltoall ~12 GB/s).
 No overlap is assumed, so step times are upper bounds meant for ranking.
 
-Check against job 29452172 (1.3B, 1 node): parameter counts exact; memory 2-2.5 GB too high; TP=2/4 step time 1.64/2.00 s vs
-2.01/2.29 s measured. Smaller matrix multiplications under TP are not modelled, so TP > 1 looks better than it is.
+Check against job 29452172 (1.3B, 1 node): parameter counts exact; memory 26.2 / 15.1 / 9.5 GB vs the corrected peaks
+26.0 / 14.9 / 9.3 GiB; TP=2/4 step time 1.64/2.00 s vs 2.01/2.29 s measured. Smaller matrix multiplications under TP are not modelled, so TP > 1 looks better than it is.
+
+Shortlists below use GPT-2's vocabulary (50257), the tokenizer of the real data from Day 5 on. With the first version's
+32000 the same configs came out in the same order, ~1.7% faster and up to 1 GB smaller (bigger logits layer now).
 
 Shortlist, dense GPT 2.7B (32 layers, hidden 2560) on 4 nodes, global batch 256 x 2048, micro-batch 4, no recompute
 (all fit; recompute only needed if memory turns out higher):
 
 | TP | PP | DP | Memory GB | Main communication | Est. tok/s/GPU |
 |---|---|---|---|---|---|
-| 1 | 1 | 16 | 41 | DP 14.7 GB over IB | 10,000 |
-| 2 | 1 | 8 | 22 | TP 43 GB NVLink, DP 6.9 GB IB | 9,700 |
-| 1 | 2 | 8 | 34 | DP 7.1 GB IB; bubble 12% | 9,500 |
-| 2 | 2 | 4 | 18 | TP 43 GB NVLink; bubble 6% | 9,400 |
-| 1 | 4 | 4 | 30 | DP stays on NVLink; bubble 19% | 9,300 |
-| 2 | 4 | 2 | 16 | TP 43 GB NVLink; bubble 9% | 9,300 |
-| 4 | 1 | 4 | 12 | TP 129 GB NVLink | 8,400 |
-| 4 | 2 | 2 | 10 | TP 129 GB NVLink | 8,300 |
+| 1 | 1 | 16 | 42 | DP 14.9 GB over IB | 9,800 |
+| 2 | 1 | 8 | 22 | TP 43 GB NVLink, DP 7.0 GB IB | 9,500 |
+| 1 | 2 | 8 | 35 | DP 7.3 GB IB; bubble 12% | 9,300 |
+| 2 | 2 | 4 | 19 | TP 43 GB NVLink; bubble 6% | 9,200 |
+| 1 | 4 | 4 | 31 | DP stays on NVLink; bubble 19% | 9,200 |
+| 2 | 4 | 2 | 17 | TP 43 GB NVLink; bubble 9% | 9,100 |
+| 4 | 1 | 4 | 12 | TP 129 GB NVLink | 8,300 |
+| 4 | 2 | 2 | 10 | TP 129 GB NVLink | 8,200 |
 
-Plus the plan's deliberate TP=8 run (TP across 2 nodes over IB) to measure the NVLink vs IB penalty.
+Plus the plan's deliberate TP=8 run (TP across 2 nodes over IB) to measure the NVLink vs IB penalty: estimated 10.5 s
+per step (TP 301 GB over IB) vs 3.95 s for TP=4, i.e. ~2.7x slower.
 
-Shortlist, MoE (1.3B base, 8 experts, top-2, 6.9B parameters in total) on 4 nodes, same batch:
+Shortlist, MoE (1.3B base, 8 experts, top-2, 7.0B parameters in total) on 4 nodes, same batch:
 
 | TP | EP | DP | Memory GB | Main communication | Est. tok/s/GPU |
 |---|---|---|---|---|---|
-| 1 | 4 | 16 | 40 | EP all-to-all 19 GB NVLink, DP 9.9 GB IB | 12,300 |
-| 2 | 2 | 8 | 28 | TP 26 GB + EP 13 GB NVLink | 11,800 |
-| 1 | 2 | 16 | 50 | DP 19.6 GB IB | 11,400 |
-| 2 | 1 | 8 | 37 | DP 18.2 GB IB | 11,200 |
-| 1 | 1 | 16 | 69 | DP 38.9 GB IB; close to the memory limit | 10,000 |
+| 1 | 4 | 16 | 41 | EP all-to-all 19 GB NVLink, DP 10.1 GB IB | 12,100 |
+| 2 | 2 | 8 | 28 | TP 26 GB + EP 13 GB NVLink | 11,600 |
+| 1 | 2 | 16 | 51 | DP 19.8 GB IB | 11,200 |
+| 2 | 1 | 8 | 38 | DP 18.3 GB IB | 11,000 |
+| 1 | 1 | 16 | 70 | DP 39.1 GB IB; close to the memory limit | 9,900 |
 | 2 | 4 | 8 | 23 | EP all-to-all over IB (TP x EP = 8 > 4 GPUs): 1.6 s | 7,800 |
 
 What the estimates say: keep TP and EP groups inside a node (TP x EP <= 4); the last MoE row shows the cost of an
 all-to-all over IB. For a 2.7B dense model, plain DP is expected to win; TP and PP only buy memory here.
+
+## Real data + first 2-node run (Day 5, 2026-12-03)
+
+### Data
+| Step | What | Result |
+|---|---|---|
+| `scripts/get_data.sh` (login node) | FineWeb-Edu sample-10BT, first 2 parquet files (2 x 2.15 GB, to /scratch); GPT-2 `vocab.json` + `merges.txt` | |
+| `scripts/tokenize.sbatch` (1 CPU node, account bm1233, job 29469587) | parquet -> JSON lines -> Megatron `preprocess_data.py` (120 workers), inside the container | 1,455,000 documents, **1,503,320,099 tokens** (1,033 per document), 7 min |
+| Output (git-ignored `data/`) | `fineweb_edu_gpt2_text_document.bin` / `.idx` | 2.9 GB + 28 MB on /work |
+
+Things the container needed (`scripts/get_data.sh`):
+- Megatron's `GPT2BPETokenizer` is HuggingFace's `AutoTokenizer.from_pretrained("gpt2")`. The container has `tokenizers`
+  but not `transformers` / `huggingface_hub`: those two (+4 small dependencies) are installed with `pip --no-deps --target
+  deps/pylibs` at the versions pip picks to fit the container; jobs add `deps/pylibs` to PYTHONPATH.
+- AutoTokenizer still asks huggingface.co for small config files; they are cached in `data/hf_home`, and jobs set
+  `HF_HOME` to it plus `HF_HUB_OFFLINE=1` (compute nodes have no internet).
+- On CPU nodes Megatron's import of Transformer Engine fails (no `libcuda.so.1`); the tokenize job uses CUDA's stub
+  libcuda (war story #4).
+
+### Training run (job 29469588, `scripts/megatron_train.sbatch`)
+GPT 1.3B (24 layers, hidden 2048, 16 heads, seq 2048, GPT-2 vocabulary: 1.31B parameters), 2 nodes (l50054, l50069, same
+leaf), TP1 DP8, micro-batch 4, global batch 64 (2 accumulation steps), lr 3e-4 cosine, 50 warm-up steps, 400 steps
+(52M tokens). Wall time 13 min 38 s = **0.45 node-hours**.
+
+| | Result |
+|---|---|
+| Loss | training 11.2 (step 1) -> 5.97 (step 400); validation 6.69 / 6.33 / 6.07 / 5.94 at steps 100-400 |
+| Speed | 0.90 s per step, 154 TFLOP/s per GPU (49% MFU), 146k tokens/s in total, 18.2k per GPU |
+| vs 1 node (Day 4, 187 TFLOP/s/GPU) | 82% per GPU |
+| Peak memory | 25.4 GiB per GPU |
+| Checkpoint | 18 GB per save (14 B/parameter: bf16 weights + fp32 master weights, Adam m and v; no gradients) |
+| Save to /scratch | 25.7 s (step 200, 0.7 GB/s) and 14.6 s (step 400, 1.2 GB/s); training stops meanwhile |
+| Load (resume) | 15.0 s (1.2 GB/s) |
+| Resume check | load step 200, train 201-400 again: loss differs by at most 0.0004 (0.01%); final validation 5.9406 vs 5.9405 |
+
+Plot: `plots/day5_loss.png` (`scripts/plot_loss.py 29469588`, data in `results/day5_loss.csv`).
+
+Where a step goes (Megatron timers, slowest rank, mean of steps 30-400):
+| Part | ms | Share | Estimator |
+|---|---|---|---|
+| Compute (forward-backward minus gradient sync) | ~725 | 81% | |
+| Gradient reduce-scatter (`all-grads-sync`, 5.2 GB fp32) | 115 | 13% | 104 ms |
+| Weight all-gather (`params-all-gather`, 2.6 GB bf16) | 53 | 6% | 52 ms |
+
+- The 18% lost vs 1 node is the data-parallel communication, which runs after backward, not overlapped with it
+  (Megatron's `--overlap-grad-reduce` / `--overlap-param-gather` are off). Candidate fix for Day 11.
+- The estimator's DP times match the timers within 10%: nccl-tests busbw (~44 GB/s) predicts Megatron's collectives well.
+- Data-loader time is not in the log: in core_v0.20.1 the `dataloader-next` timer listed for `--timing-log-level 1` is
+  never started, and `batch-generator` needs level 2. Instead, Day 6 first repeats this run on random data (mock): the
+  step-time difference is the data cost. The mock part of this job failed at start-up: 50 steps were not more than the
+  50 warm-up steps (Megatron asserts warm-up < decay steps); the script now uses 60.
+- Checkpoint saves block training for 15-26 s, i.e. ~16-28 steps each: async checkpointing (Day 12) should matter.
 
 ## Profilers (checked 2026-12-02, job 29443821)
 - `module load nvhpc/26.1-gcc-13.4.0`: Nsight Systems 2025.6.1 (`nsys`), Nsight Compute 2025.4 (`ncu`). The `ncu` in the pytorch module is a broken stub.
@@ -186,4 +246,5 @@ All data in `results/nccl_tests.csv`, plot in `plots/nccl_busbw_vs_size.png` (`s
 - The first 8-node run (job 29443272) reached only ~26 GB/s; the rerun on other nodes reached 43.5 (war story #3): node l50151 caps every ring at ~26 GB/s without any IB port errors (2-node check, job 29444703). Both runs are kept in the CSV but left out of the table and plot. Exclude it: `--exclude=l50060,l50151`.
 
 ## Open questions
+- Data-loader cost on real data: Day 6 mock run vs Day 5 (0.90 s per step).
 - Is the layout the same on every a100_80 node? Spot-check another node's `nvidia-smi topo -m` in the 2-node run.
