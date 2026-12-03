@@ -37,6 +37,10 @@ BUSBW = {
 
 BYTES_BF16 = 2
 
+# Vocabulary of the real training data from Day 5 on: GPT-2's tokenizer (scripts/get_data.sh).
+# The Day 4 check below keeps 32000, the vocabulary of its random-token (mock) data.
+GPT2_VOCAB = 50257
+
 
 # ---------------------------------------------------------------------------------------------
 # Models
@@ -283,7 +287,7 @@ def main():
     show_all = "--all" in sys.argv
 
     # --- 1. Check against what we measured (job 29452172: 1 node, global batch 64, mbs 4)
-    m13 = gpt("GPT 1.3B", layers=24, hidden=2048, heads=16)
+    m13 = gpt("GPT 1.3B", layers=24, hidden=2048, heads=16, vocab=32000)
     measured = {1: (1.44, 24.2), 2: (2.01, 12.8), 4: (2.29, 7.0)}   # step s, peak GB
     print("## Check against the measured 1-node runs (GPT 1.3B, job 29452172)\n")
     print("| TP | est. step s | measured | est. memory GB | measured (max allocated) |")
@@ -296,14 +300,15 @@ def main():
           "TP > 1 times as optimistic.\n")
 
     # --- 2. Dense: ~2.7B GPT (GPT-3 2.7B shape) on 4 nodes, for the Day 6 parallelism sweep
-    m27 = gpt("GPT 2.7B", layers=32, hidden=2560, heads=32)
+    m27 = gpt("GPT 2.7B", layers=32, hidden=2560, heads=32, vocab=GPT2_VOCAB)
     print("## Dense: %s on 4 nodes (16 GPUs), global batch 256 x 2048 tokens\n" % m27["name"])
     rows = sweep(m27, 4, 256, tps=(1, 2, 4, 8), pps=(1, 2, 4), eps=(1,), mbss=(1, 2, 4),
                  recomputes=("none", "full"))
     print_table(rows if show_all else shortlist(rows, ("tp", "pp"), 8))
 
     # --- 3. MoE: 1.3B base with 8 experts, top-2, on 4 nodes, for the Day 8 EP sweep
-    moe = gpt("MoE 8x (1.3B base), top-2", layers=24, hidden=2048, heads=16, experts=8, topk=2)
+    moe = gpt("MoE 8x (1.3B base), top-2", layers=24, hidden=2048, heads=16, experts=8, topk=2,
+              vocab=GPT2_VOCAB)
     dense_p, expert_p = params_per_gpu(moe, 1, 1, 1)
     print("## MoE: %s on 4 nodes, global batch 256 x 2048 tokens (%.1fB parameters in total)\n"
           % (moe["name"], (dense_p + expert_p) / 1e9))
