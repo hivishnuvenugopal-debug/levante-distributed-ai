@@ -224,7 +224,43 @@ Where a step goes (Megatron timers, slowest rank, mean of steps 30-400):
   never started, and `batch-generator` needs level 2. Instead, Day 6 first repeats this run on random data (mock): the
   step-time difference is the data cost. The mock part of this job failed at start-up: 50 steps were not more than the
   50 warm-up steps (Megatron asserts warm-up < decay steps); the script now uses 60.
+- Data-loader cost, measured on Day 6 (job 29470744, same run on random tokens, 60 steps, l50054 + l50072): 0.896 s
+  per step and 154.9 TFLOP/s per GPU vs 0.90 s and 154 on real data. Under 0.5%, within noise: 2 loader workers per
+  rank keep up, and reading data costs nothing measurable at this speed.
 - Checkpoint saves block training for 15-26 s, i.e. ~16-28 steps each: async checkpointing (Day 12) should matter.
+
+## Parallelism sweep: GPT 2.7B on 4 nodes (Day 6, job 29470746, 2026-12-04)
+GPT 2.7B (32 layers, hidden 2560, GPT-2 vocabulary), 16 GPUs (l50115, l50118, l50121, l50133, all on leaf isw50101),
+global batch 256 x 2048 tokens, micro-batch 4, FineWeb-Edu, 60 steps per layout, mean of steps 30-60.
+`RUNS=sweep MODEL=gpt2.7b GBS=256 sbatch -N4 ... scripts/megatron_train.sbatch`; table by `scripts/parse_sweep.py 29470746`
+(`results/day6_sweep.csv`). Wall time 55 min 46 s = **3.7 node-hours** for all 10 layouts.
+
+| TP | PP | DP | recompute | step s | estimate s | est. error | tokens/s/GPU | TFLOP/s/GPU | MFU | peak memory GiB (est. GB) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1 | 16 | none | **3.12** | 3.33 | -6% | **10490** | **177** | 57% | 42.0 (42) |
+| 1 | 2 | 8 | none | 3.48 | 3.53 | -1% | 9422 | 159 | 51% | 32.7 (35) |
+| 1 | 4 | 4 | none | 3.83 | 3.57 | +7% | 8554 | 144 | 46% | 29.4 (31) |
+| 2 | 1 | 8 | none | 3.94 | 3.44 | +15% | 8324 | 140 | 45% | 22.0 (22) |
+| 1 | 1 | 16 | full | 3.98 | - | - | 8244 | 139 | 45% | 20.7 |
+| 2 | 2 | 4 | none | 4.16 | 3.54 | +18% | 7883 | 133 | 43% | 17.4 (19) |
+| 4 | 1 | 4 | none | 4.33 | 3.95 | +10% | 7570 | 128 | 41% | 12.0 (12) |
+| 4 | 2 | 2 | none | 4.49 | 4.01 | +12% | 7306 | 123 | 40% | 9.7 (10) |
+| 2 | 4 | 2 | none | 4.51 | 3.58 | +26% | 7270 | 123 | 39% | 15.8 (17) |
+| 8 | 1 | 2 | none | 11.85 | 10.5 | +13% | 2765 | 47 | 15% | 7.0 |
+
+- **Winner: TP1 PP1 DP16** (pure data parallelism). The 2.7B model fits on one GPU (42 of 80 GiB), so any model
+  splitting only adds communication and makes the matrix multiplications smaller. Day 7 scales this layout.
+- TP1 reaches 177 TFLOP/s per GPU, more than GPT 1.3B on 2 nodes (154): the bigger model does more compute per byte of
+  gradient. Timers (slowest rank): gradient reduce-scatter 245 ms + weight all-gather 114 ms = 359 ms (11.5% of the
+  step), estimator 0.37 s: the DP communication estimate holds at 4 nodes too.
+- Memory estimates are right within 0-2 GB in every layout (slightly high only with PP > 1).
+- Step-time estimates are 10-26% optimistic whenever TP > 1 (smaller matrix multiplications, not modelled; as on Day 4).
+  Without TP the estimate is within 7%; PP costs a little more than its bubble as PP grows (PP4 +7%).
+- **TP across nodes: TP8 is 2.7x slower than TP4** (11.85 vs 4.33 s, 15% MFU). TP sends activations every layer; over
+  InfiniBand (~44 GB/s per ring instead of NVLink ~230) that dominates. Keep TP inside a node.
+- Full recompute costs 28% step time (3.98 vs 3.12 s) and halves peak memory (20.7 vs 42.0 GiB): only worth it when a
+  model does not fit otherwise.
+- Losses at step 60 are 7.15-7.28 in all layouts (same data and seed), so every layout trains, not only runs.
 
 ## Profilers (checked 2026-12-02, job 29443821)
 - `module load nvhpc/26.1-gcc-13.4.0`: Nsight Systems 2025.6.1 (`nsys`), Nsight Compute 2025.4 (`ncu`). The `ncu` in the pytorch module is a broken stub.
@@ -246,5 +282,4 @@ All data in `results/nccl_tests.csv`, plot in `plots/nccl_busbw_vs_size.png` (`s
 - The first 8-node run (job 29443272) reached only ~26 GB/s; the rerun on other nodes reached 43.5 (war story #3): node l50151 caps every ring at ~26 GB/s without any IB port errors (2-node check, job 29444703). Both runs are kept in the CSV but left out of the table and plot. Exclude it: `--exclude=l50060,l50151`.
 
 ## Open questions
-- Data-loader cost on real data: Day 6 mock run vs Day 5 (0.90 s per step).
 - Is the layout the same on every a100_80 node? Spot-check another node's `nvidia-smi topo -m` in the 2-node run.

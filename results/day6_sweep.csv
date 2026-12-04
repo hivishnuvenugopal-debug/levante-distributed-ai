@@ -1,0 +1,11 @@
+layout,tp,pp,dp,mbs,recompute,gpus,status,step_s,tokens_per_s_per_gpu,tflops_per_gpu,mfu,peak_memory_gib,steps_averaged
+tp1_pp1_mbs4_none,1,1,16,4,none,16,ok,3.124,10490,177.1,0.568,42.0,4
+tp1_pp2_mbs4_none,1,2,8,4,none,16,ok,3.478,9422,159.0,0.51,32.7,4
+tp1_pp4_mbs4_none,1,4,4,4,none,16,ok,3.831,8554,144.4,0.463,29.4,4
+tp2_pp1_mbs4_none,2,1,8,4,none,16,ok,3.937,8324,140.5,0.45,22.0,4
+tp1_pp1_mbs4_full,1,1,16,4,full,16,ok,3.975,8244,139.1,0.446,20.7,4
+tp2_pp2_mbs4_none,2,2,4,4,none,16,ok,4.157,7883,133.1,0.427,17.4,4
+tp4_pp1_mbs4_none,4,1,4,4,none,16,ok,4.328,7570,127.8,0.41,12.0,4
+tp4_pp2_mbs4_none,4,2,2,4,none,16,ok,4.485,7306,123.4,0.395,9.7,4
+tp2_pp4_mbs4_none,2,4,2,4,none,16,ok,4.507,7270,122.7,0.393,15.8,4
+tp8_pp1_mbs4_none,8,1,2,4,none,16,ok,11.851,2765,46.7,0.15,7.0,4

@@ -5,8 +5,8 @@ Distributed GPU training and inference experiments on the DKRZ Levante GPU parti
 
 Done: environment, NCCL tests on 1-16 nodes, Megatron-LM in the NGC container (1-node GPT 1.3B),
 memory/communication estimator, real data (FineWeb-Edu, GPT-2 tokenizer) and a first 2-node training run
-with checkpoint save/resume. Next: dense parallelism sweep and scaling, MoE, profiling, fault tolerance,
-multi-node inference.
+with checkpoint save/resume, a 10-layout parallelism sweep of GPT 2.7B on 4 nodes. Next: scaling, MoE,
+profiling, fault tolerance, multi-node inference.
 
 ## Layout
 
@@ -89,5 +89,21 @@ Megatron-LM, GPT 1.3B, global batch 64 x 2048 tokens:
 
 - 2 nodes keep 82% of the 1-node speed per GPU; the rest is gradient/weight communication that is not overlapped yet.
 - Loss on real data falls from 11.2 to 5.97 in 400 steps; resuming from a checkpoint reproduces the run within 0.01%.
+- Data loading costs nothing measurable: the same run on random tokens takes 0.896 s per step.
+
+Megatron-LM, GPT 2.7B on 4 nodes (16 GPUs), global batch 256 x 2048 tokens, FineWeb-Edu (best and notable layouts;
+all 10 in `results/day6_sweep.csv` and notes.md):
+
+| Layout | Time per step | TFLOP/s per GPU | Peak memory per GPU |
+|---|---|---|---|
+| TP1 PP1 DP16 | 3.12 s | 177 | 42.0 GiB |
+| TP1 PP2 DP8 | 3.48 s | 159 | 32.7 GiB |
+| TP2 PP1 DP8 | 3.94 s | 140 | 22.0 GiB |
+| TP1 DP16, full recompute | 3.98 s | 139 | 20.7 GiB |
+| TP4 PP1 DP4 | 4.33 s | 128 | 12.0 GiB |
+| TP8 (across 2 nodes) DP2 | 11.85 s | 47 | 7.0 GiB |
+
+- A model that fits on one GPU trains fastest with pure data parallelism; tensor parallelism across nodes is 2.7x
+  slower than within a node.
 
 Details in [war_stories.md](war_stories.md) and [notes.md](notes.md).
