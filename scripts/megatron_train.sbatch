@@ -7,6 +7,9 @@
 #                                       # Day 5 model on random data: speed without data loading
 #   RUNS=sweep MODEL=gpt2.7b GBS=256 sbatch -N4 -t 01:30:00 --exclude=l50060,l50151 \
 #       scripts/megatron_train.sbatch                                              # Day 6 (4 nodes)
+#   for N in 1 2 4 8 16; do                                                        # Day 7 (scaling)
+#     RUNS=scale MODEL=gpt2.7b sbatch -N$N -t 00:40:00 --exclude=l50060,l50151 scripts/megatron_train.sbatch
+#   done
 #
 # One job runs several trainings one after another (RUNS), so the container is unpacked and the
 # job waits in the queue only once:
@@ -17,6 +20,8 @@
 #           Its losses must match "train" for the same steps: proof that save + load are correct.
 #   sweep   one short speed run (SWEEP_ITERS steps, no evaluation, no checkpoints) for every
 #           parallel layout in CONFIGS (Day 6). scripts/parse_sweep.py makes the table.
+#   scale   one short speed run of the TP/PP/MBS layout for every global batch in SCALE_GBS (Day 7).
+#           Submitted once per node count; scripts/plot_scaling.py makes the scaling plot.
 #
 # Needs: scripts/get_megatron.sh, scripts/get_data.sh, then scripts/tokenize.sbatch (CPU job).
 # Output: results/raw/megatron/<jobid>/<run>.log; checkpoints on /scratch (each ~23 GB).
@@ -54,6 +59,19 @@ CONFIGS=${CONFIGS:-"1,1,4,none 2,1,4,none 1,2,4,none 2,2,4,none 1,4,4,none 2,4,4
 SWEEP_ITERS=${SWEEP_ITERS:-60}        # steps per sweep run (steady speed from about step 10;
                                       # must stay above the 50 warm-up steps)
 SWEEP_DATA=${SWEEP_DATA:-real}        # real or mock data for the sweep
+# Global batches of "scale" (Day 7), two ways to add nodes:
+#   256          strong scaling: the same batch on every node count, so each GPU gets less work per
+#                step (gradient accumulation 16 on 1 node ... 1 on 16 nodes) but still sends all its
+#                gradients once per step: shows when communication starts to dominate.
+#   64 x nodes   weak scaling: 4 micro-batches per GPU on every node count, the same work per GPU;
+#                this is how large training runs grow.
+# On 4 nodes both are 256: that run is done only once.
+WEAK_GBS=$((64 * SLURM_NNODES))
+if [ "$WEAK_GBS" -eq 256 ]; then
+  SCALE_GBS=${SCALE_GBS:-"256"}
+else
+  SCALE_GBS=${SCALE_GBS:-"256 $WEAK_GBS"}
+fi
 
 # ----- Software: NGC PyTorch container + Megatron-LM on the Python path -----
 SIF=${SIF:-containers/pytorch_26.11.sif}
@@ -98,8 +116,9 @@ case $MODEL in
   *) echo "unknown MODEL=$MODEL"; exit 1 ;;
 esac
 MODEL_ARGS+=(--seq-length 2048 --max-position-embeddings 2048)
+# The global batch is not in this list: run_megatron adds it from GBS, so "scale" can change it
+# from one run to the next.
 TRAIN_ARGS=(
-  --global-batch-size "$GBS"
   --lr 3e-4 --min-lr 3e-5 --lr-decay-style cosine
   --lr-warmup-iters 50                  # real data: ramp the learning rate up slowly at the start
   --weight-decay 0.1 --clip-grad 1.0 --adam-beta1 0.9 --adam-beta2 0.95 --init-method-std 0.02
@@ -155,7 +174,8 @@ run_megatron() {
     "${CONTAINER[@]}" bash -c '
       export RANK=$SLURM_PROCID WORLD_SIZE=$SLURM_NTASKS LOCAL_RANK=$SLURM_LOCALID
       exec python -u '"$MEGATRON"'/pretrain_gpt.py "$@"' _ \
-      "${MODEL_ARGS[@]}" "${TRAIN_ARGS[@]}" "${LAYOUT_ARGS[@]}" "${LOG_ARGS[@]}" "$@" \
+      "${MODEL_ARGS[@]}" "${TRAIN_ARGS[@]}" --global-batch-size "$GBS" \
+      "${LAYOUT_ARGS[@]}" "${LOG_ARGS[@]}" "$@" \
     > "$out/$name.log" 2>&1
   echo "exit code $? ($(date +%T))"
   # Short summary in the job log: last progress line, peak memory, checkpoint times.
@@ -191,6 +211,13 @@ for run in $RUNS; do
         # Speed only: no evaluation, no checkpoints. A layout that does not fit in memory fails
         # alone (exit code in the job log); the loop goes on with the next one.
         run_megatron "sweep_tp${tp}_pp${pp}_mbs${mbs}_${recompute}" "${data_args[@]}" \
+          --train-iters "$SWEEP_ITERS" --eval-iters 0 --eval-interval 100000
+      done ;;
+    scale)
+      # Same layout (TP, PP, MBS) every time; only the global batch changes. Speed only, like sweep.
+      set_layout "$TP" "$PP" "$MBS" "$RECOMPUTE"
+      for GBS in $SCALE_GBS; do
+        run_megatron "scale_gbs${GBS}" "${REAL_DATA_ARGS[@]}" \
           --train-iters "$SWEEP_ITERS" --eval-iters 0 --eval-interval 100000
       done ;;
   esac

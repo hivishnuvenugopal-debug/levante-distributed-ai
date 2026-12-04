@@ -262,6 +262,38 @@ global batch 256 x 2048 tokens, micro-batch 4, FineWeb-Edu, 60 steps per layout,
   model does not fit otherwise.
 - Losses at step 60 are 7.15-7.28 in all layouts (same data and seed), so every layout trains, not only runs.
 
+## Scaling: GPT 2.7B, TP1 PP1, 1 to 16 nodes (Day 7, jobs 29492014-29492018, 2026-12-04)
+The Day 6 winner (pure data parallelism, MBS 4, real data, 60 steps, mean of steps 21-60), one job per node count
+(`RUNS=scale MODEL=gpt2.7b sbatch -N<n> ... scripts/megatron_train.sbatch`), two ways to add nodes:
+- strong scaling: global batch 256 on every node count (gradient accumulation 16 on 1 node ... 1 on 16 nodes);
+- weak scaling: global batch 64 x nodes (4 micro-batches per GPU everywhere, the same work per GPU).
+Table and Plot 2 by `scripts/plot_scaling.py <5 job ids>` (`results/day7_scaling.csv`, `plots/day7_scaling.png`).
+4.0 node-hours in total. Placement: 1-8 nodes each on one leaf switch, 16 nodes on two (isw50100 + isw50102).
+
+| Nodes | Strong: step s | est. s | MFU | efficiency (est.) | Weak: GBS | step s | MFU | efficiency (est.) | DP comm ms |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 11.11 | 11.91 | 64% | 100% | 64 | 2.86 | 62% | 100% | 74 (NVLink) |
+| 2 | 5.85 | 6.26 | 61% | 95% (95%) | 128 | 3.10 | 57% | 92% (92%) | 336 |
+| 4 | 3.13 | 3.33 | 57% | 89% (89%) | 256 | 3.13 | 57% | 91% (91%) | 360 |
+| 8 | 1.75 | 1.86 | 50% | 79% (80%) | 512 | 3.13 | 57% | 91% (91%) | 371 |
+| 16 | 1.08 | 1.13 | 41% | **64%** (66%) | 1024 | 3.15 | 56% | **91%** (91%) | 381 |
+
+Efficiency = tokens/s per GPU vs 1 node. DP comm = gradient reduce-scatter + weight all-gather timers (slowest rank),
+the same in both kinds at a given node count.
+- **Weak scaling loses 8% once, from 1 to 2 nodes, then stays flat to 16 nodes (91%).** The step-time increase is the
+  DP communication moving from NVLink (74 ms) to InfiniBand (336 ms). From 2 to 16 nodes it grows only to 381 ms:
+  ring collectives keep ~41-44 GB/s busbw at any node count (nccl-tests, Day 3), and the bytes per GPU,
+  (DP-1)/DP x 6 B x 2.65B, barely change.
+- **Strong scaling falls to 64% at 16 nodes.** Compute per GPU halves with each doubling (forward-backward 11.1 s on 1
+  node, 0.95 s on 16), while the ~0.38 s of DP communication and ~0.12 s of optimizer per step stay. At 16 nodes they
+  are a third of the step. This communication is not overlapped (`--overlap-grad-reduce`/`--overlap-param-gather`
+  are off): the Day 11 candidate, worth most for strong scaling.
+- The estimator's efficiencies match within 2 points everywhere; its absolute step times are 5-7% slow because its
+  compute speed (187 TFLOP/s) comes from the 1.3B model, while 2.7B reaches 194-199 on 1 node.
+- More gradient accumulation helps even on 1 node: 64% MFU at batch 256 (16 micro-batches) vs 62% at 64 (4): fixed
+  per-step costs (DP sync, optimizer) are shared by more work.
+- Run-to-run: the 4-node run repeats Day 6 (other nodes) within 0.3% (3.13 vs 3.12 s).
+
 ## Profilers (checked 2026-12-02, job 29443821)
 - `module load nvhpc/26.1-gcc-13.4.0`: Nsight Systems 2025.6.1 (`nsys`), Nsight Compute 2025.4 (`ncu`). The `ncu` in the pytorch module is a broken stub.
 - Driver setting `RmProfilingAdminOnly: 0`, so GPU counters are open to normal users.

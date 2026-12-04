@@ -5,8 +5,8 @@ Distributed GPU training and inference experiments on the DKRZ Levante GPU parti
 
 Done: environment, NCCL tests on 1-16 nodes, Megatron-LM in the NGC container (1-node GPT 1.3B),
 memory/communication estimator, real data (FineWeb-Edu, GPT-2 tokenizer) and a first 2-node training run
-with checkpoint save/resume, a 10-layout parallelism sweep of GPT 2.7B on 4 nodes. Next: scaling, MoE,
-profiling, fault tolerance, multi-node inference.
+with checkpoint save/resume, a 10-layout parallelism sweep of GPT 2.7B on 4 nodes, scaling from 1 to 16 nodes.
+Next: MoE, profiling, fault tolerance, multi-node inference.
 
 ## Layout
 
@@ -32,6 +32,7 @@ scripts/get_data.sh           FineWeb-Edu files, GPT-2 tokenizer, missing Python
 scripts/tokenize.sbatch       Tokenizes the corpus into Megatron's format on a CPU node
 scripts/megatron_train.sbatch Multi-node training on real data: mock / train / resume runs, or a parallelism sweep
 scripts/plot_loss.py          Loss curve + checkpoint-resume check -> plots/day5_loss.png
+scripts/plot_scaling.py       Scaling runs (1-16 nodes) -> results/day7_scaling.csv, plots/day7_scaling.png
 scripts/parse_sweep.py        Sweep logs -> results/day6_sweep.csv and a Markdown table
 results/topology/             Raw node topology output
 notes.md                      System facts, topology, open questions
@@ -105,5 +106,18 @@ all 10 in `results/day6_sweep.csv` and notes.md):
 
 - A model that fits on one GPU trains fastest with pure data parallelism; tensor parallelism across nodes is 2.7x
   slower than within a node.
+
+Scaling of that layout from 1 to 16 nodes (`plots/day7_scaling.png`):
+
+| Nodes | Weak scaling (batch 64 x nodes): efficiency | Strong scaling (batch 256): efficiency |
+|---|---|---|
+| 2 | 92% | 95% |
+| 4 | 91% | 89% |
+| 8 | 91% | 79% |
+| 16 | 91% | 64% |
+
+- With the work per GPU fixed, 16 nodes keep 91% of the 1-node speed per GPU; the only loss is the gradient
+  communication moving from NVLink to InfiniBand. With a fixed batch, that communication (not yet overlapped with
+  compute) becomes a third of the step at 16 nodes. The estimator predicted every efficiency within 2 points.
 
 Details in [war_stories.md](war_stories.md) and [notes.md](notes.md).
