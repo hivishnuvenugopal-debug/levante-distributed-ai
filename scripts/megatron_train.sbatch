@@ -10,6 +10,8 @@
 #   for N in 1 2 4 8 16; do                                                        # Day 7 (scaling)
 #     RUNS=scale MODEL=gpt2.7b sbatch -N$N -t 00:40:00 --exclude=l50060,l50151 scripts/megatron_train.sbatch
 #   done
+#   RUNS=moe_sweep MODEL=moe8x1.3b GBS=256 PROFILE=1 sbatch -N4 -t 01:30:00 \
+#       --exclude=l50060,l50151 scripts/megatron_train.sbatch                      # Day 8 (MoE, 4 nodes)
 #
 # One job runs several trainings one after another (RUNS), so the container is unpacked and the
 # job waits in the queue only once:
@@ -22,6 +24,10 @@
 #           parallel layout in CONFIGS (Day 6). scripts/parse_sweep.py makes the table.
 #   scale   one short speed run of the TP/PP/MBS layout for every global batch in SCALE_GBS (Day 7).
 #           Submitted once per node count; scripts/plot_scaling.py makes the scaling plot.
+#   moe_sweep  like sweep, for a Mixture-of-Experts model: one speed run per entry of MOE_CONFIGS
+#           (expert parallel size, token dispatcher, capacity; Day 8). scripts/parse_moe_sweep.py.
+# PROFILE=1 records 5 steps of rank 0 of every run with Nsight Systems and saves a table of GPU
+# kernel times next to the log (used for the all-to-all share of the MoE runs).
 #
 # Needs: scripts/get_megatron.sh, scripts/get_data.sh, then scripts/tokenize.sbatch (CPU job).
 # Output: results/raw/megatron/<jobid>/<run>.log; checkpoints on /scratch (each ~23 GB).
@@ -51,6 +57,10 @@ TP=${TP:-1}                           # tensor parallel size (inside a node: 1, 
 PP=${PP:-1}                           # pipeline parallel size (stages, may span nodes)
 MBS=${MBS:-4}                         # micro-batch: sequences per GPU per forward/backward
 RECOMPUTE=${RECOMPUTE:-none}          # none, or full: recompute activations in the backward pass
+# MoE models only (MODEL=moe8x1.3b):
+EP=${EP:-1}                           # expert parallel size: GPUs that share the 8 experts
+DISPATCHER=${DISPATCHER:-alltoall}    # how tokens travel to their experts: alltoall or allgather
+CAPACITY=${CAPACITY:-dropless}        # dropless, or a capacity factor such as 1.0 (drops tokens)
 # Layouts of "sweep", one "TP,PP,MBS,RECOMPUTE" per entry. Default: the Day 6 list for GPT 2.7B on
 # 4 nodes: the 8 layouts scripts/estimate.py shortlists, the best one again with recompute (its
 # cost), and TP=8, whose TP group spans 2 nodes (the InfiniBand-instead-of-NVLink penalty).
@@ -59,6 +69,18 @@ CONFIGS=${CONFIGS:-"1,1,4,none 2,1,4,none 1,2,4,none 2,2,4,none 1,4,4,none 2,4,4
 SWEEP_ITERS=${SWEEP_ITERS:-60}        # steps per sweep run (steady speed from about step 10;
                                       # must stay above the 50 warm-up steps)
 SWEEP_DATA=${SWEEP_DATA:-real}        # real or mock data for the sweep
+# Layouts of "moe_sweep", one "TP,EP,DISPATCHER,MBS,CAPACITY" per entry. Default: the Day 8 list for
+# the MoE model on 4 nodes. TP1 EP4 alltoall (the estimator's best) comes first: if MoE does not
+# start at all, it fails within minutes and the job's other runs fail the same way quickly.
+#   EP1   every GPU holds all 8 experts: no token exchange, most memory (may not fit)
+#   EP2/4 the experts are spread over 2/4 GPUs of one node: token exchange over NVLink
+#   EP8   the experts are spread over 2 nodes: token exchange over InfiniBand
+#   allgather instead of alltoall: every GPU gets all tokens and keeps its experts' ones
+#   capacity 1.0: each expert takes at most its fair share of tokens, the rest are dropped
+MOE_CONFIGS=${MOE_CONFIGS:-"1,4,alltoall,4,dropless 1,4,allgather,4,dropless 1,2,alltoall,4,dropless
+                            1,1,alltoall,4,dropless 1,8,alltoall,4,dropless 1,8,allgather,4,dropless
+                            2,2,alltoall,4,dropless 1,4,alltoall,4,1.0"}
+PROFILE=${PROFILE:-0}                 # 1: Nsight Systems on rank 0, steps 40-45 of every run
 # Global batches of "scale" (Day 7), two ways to add nodes:
 #   256          strong scaling: the same batch on every node count, so each GPU gets less work per
 #                step (gradient accumulation 16 on 1 node ... 1 on 16 nodes) but still sends all its
@@ -105,6 +127,9 @@ CKPT_DIR=$SCRATCH/checkpoints/$SLURM_JOB_ID
 # Megatron builds index files (which document goes into which sample) on first use; keep them
 # on /scratch so every job does not rebuild them.
 CACHE_DIR=$SCRATCH/megatron-cache
+# Nsight Systems recordings (PROFILE=1) are tens to hundreds of MB each: /scratch as well. Only the
+# small kernel table (CSV) goes next to the log.
+NSYS_DIR=$SCRATCH/nsys/$SLURM_JOB_ID
 
 # ----- The model and training settings -----
 # Sequence 2048 tokens; GPT-2's vocabulary (50257).
@@ -113,6 +138,19 @@ case $MODEL in
   gpt1.3b) MODEL_ARGS=(--num-layers 24 --hidden-size 2048 --num-attention-heads 16) ;;
   # GPT-3 2.7B shape: the Day 6-7 dense model (scripts/estimate.py).
   gpt2.7b) MODEL_ARGS=(--num-layers 32 --hidden-size 2560 --num-attention-heads 32) ;;
+  # Mixture of Experts (Day 8): the 1.3B shape, but every MLP is replaced by 8 expert MLPs of the
+  # same size and a router that sends each token to 2 of them. 7.0B parameters in total, about
+  # 1.3B + one extra MLP per layer used per token (scripts/estimate.py).
+  moe8x1.3b)
+    MODEL_ARGS=(--num-layers 24 --hidden-size 2048 --num-attention-heads 16
+                --num-experts 8 --moe-router-topk 2
+                # Load balancing: a small extra loss that is lowest when the router spreads tokens
+                # evenly over the experts (otherwise a few experts get most tokens and their GPUs
+                # become the bottleneck). 1e-2 is the usual weight.
+                --moe-router-load-balancing-type aux_loss --moe-aux-loss-coeff 1e-2
+                # Speed: run all local experts in one grouped matrix multiplication, and sort
+                # tokens by expert with one fused kernel (both from Transformer Engine).
+                --moe-grouped-gemm --moe-permute-fusion) ;;
   *) echo "unknown MODEL=$MODEL"; exit 1 ;;
 esac
 MODEL_ARGS+=(--seq-length 2048 --max-position-embeddings 2048)
@@ -126,7 +164,8 @@ TRAIN_ARGS=(
   --use-distributed-optimizer           # split optimizer state across the data-parallel copies
 )
 
-# set_layout <tp> <pp> <mbs> <recompute>: fill LAYOUT_ARGS, the parallel settings of one run.
+# set_layout <tp> <pp> <mbs> <recompute> [<ep> <dispatcher> <capacity>]: fill LAYOUT_ARGS, the
+# parallel settings of one run. The last three are used only for MoE models.
 set_layout() {
   LAYOUT_ARGS=(--tensor-model-parallel-size "$1" --pipeline-model-parallel-size "$2"
                --micro-batch-size "$3")
@@ -136,9 +175,16 @@ set_layout() {
   # again in the backward pass. Saves activation memory, costs about one extra forward pass.
   [ "$4" = full ] && LAYOUT_ARGS+=(--recompute-granularity full --recompute-method uniform
                                    --recompute-num-layers 1)
+  if [ "${MODEL:0:3}" = moe ]; then
+    LAYOUT_ARGS+=(--expert-model-parallel-size "${5:-1}" --moe-token-dispatcher-type "${6:-alltoall}")
+    # Capacity factor c: each expert takes at most c x (its fair share of the tokens); tokens over
+    # that are dropped (they skip the MLP and only keep their residual path). Without it the MoE
+    # is "dropless": every token is computed, however uneven the routing.
+    [ "${7:-dropless}" != dropless ] && LAYOUT_ARGS+=(--moe-expert-capacity-factor "$7")
+  fi
   return 0
 }
-set_layout "$TP" "$PP" "$MBS" "$RECOMPUTE"   # layout of mock, train and resume
+set_layout "$TP" "$PP" "$MBS" "$RECOMPUTE" "$EP" "$DISPATCHER" "$CAPACITY"   # mock, train, resume, scale
 REAL_DATA_ARGS=(
   --data-path "$DATA"
   --split 98,2,0                        # 98% training, 2% held back for evaluation, 0% test
@@ -153,9 +199,16 @@ MOCK_DATA_ARGS=(--mock-data --tokenizer-type NullTokenizer --vocab-size 50257)
 # waiting for the next batch) and the gradient communication; it costs a little speed.
 # The "save-checkpoint" and "load-checkpoint" times are always printed.
 LOG_ARGS=(--log-interval 10 --log-throughput --timing-log-level 1)
+# Nsight Systems (PROFILE=1): Megatron switches the recording on at step 40 and off at step 45, on
+# rank 0 only; run_megatron starts rank 0 under "nsys profile" waiting for that signal. 5 steps
+# keep the file small; step 40 is well past the start-up steps.
+PROFILE_ARGS=()
+[ "$PROFILE" = 1 ] && PROFILE_ARGS=(--profile --profile-step-start 40 --profile-step-end 45
+                                    --profile-ranks 0)
 
 out="results/raw/megatron/$SLURM_JOB_ID"
 mkdir -p "$out" "$CACHE_DIR"
+[ "$PROFILE" = 1 ] && mkdir -p "$NSYS_DIR"
 {
   echo "job=$SLURM_JOB_ID nodes=$SLURM_NNODES gpus=$SLURM_NTASKS date=$(date -Is)"
   echo "megatron=$(git -C "$MEGATRON" describe --tags) sif=$SIF MODEL=$MODEL GBS=$GBS"
@@ -170,14 +223,31 @@ run_megatron() {
   # srun starts one process per GPU; each sets the rank variables Megatron (torch.distributed)
   # reads, then runs Megatron's GPT training script inside the container.
   #   --cpu-bind=map_ldom:3,1,7,5  each process on the CPU part (NUMA domain) closest to its GPU
+  #   With PROFILE=1, rank 0 runs under Nsight Systems ("nsys profile"): it records CUDA kernels
+  #   and NVTX ranges only between Megatron's start and stop signals (cudaProfilerApi) and writes
+  #   <name>.nsys-rep (in NSYS_DIR); the other ranks run as usual.
+  export PROFILE NSYS_OUT="$NSYS_DIR/$name"
   srun --cpus-per-task="$SLURM_CPUS_PER_TASK" --cpu-bind=map_ldom:3,1,7,5 \
     "${CONTAINER[@]}" bash -c '
       export RANK=$SLURM_PROCID WORLD_SIZE=$SLURM_NTASKS LOCAL_RANK=$SLURM_LOCALID
+      if [ "$PROFILE" = 1 ] && [ "$RANK" = 0 ]; then
+        exec nsys profile --sample=none --trace=cuda,nvtx --capture-range=cudaProfilerApi \
+          --capture-range-end=stop --force-overwrite=true --output="$NSYS_OUT" \
+          python -u '"$MEGATRON"'/pretrain_gpt.py "$@"
+      fi
       exec python -u '"$MEGATRON"'/pretrain_gpt.py "$@"' _ \
       "${MODEL_ARGS[@]}" "${TRAIN_ARGS[@]}" --global-batch-size "$GBS" \
-      "${LAYOUT_ARGS[@]}" "${LOG_ARGS[@]}" "$@" \
+      "${LAYOUT_ARGS[@]}" "${LOG_ARGS[@]}" "${PROFILE_ARGS[@]}" "$@" \
     > "$out/$name.log" 2>&1
   echo "exit code $? ($(date +%T))"
+  # Kernel table of the recording: total GPU time per kernel name (NCCL kernels included), as CSV.
+  # Runs on this (first) node inside the container, which has nsys; needs no GPU.
+  if [ -f "$NSYS_OUT.nsys-rep" ]; then
+    "${CONTAINER[@]}" nsys stats --report cuda_gpu_kern_sum --format csv --force-export=true \
+      --output "$NSYS_OUT" "$NSYS_OUT.nsys-rep" > /dev/null 2>&1
+    cp "${NSYS_OUT}_cuda_gpu_kern_sum.csv" "$out/${name}_kernels.csv" \
+      || echo "no kernel table for $name"
+  fi
   # Short summary in the job log: last progress line, peak memory, checkpoint times.
   grep 'elapsed time per iteration' "$out/$name.log" | tail -1
   grep 'max allocated' "$out/$name.log" | tail -1     # later reports include later peaks
@@ -214,10 +284,19 @@ for run in $RUNS; do
           --train-iters "$SWEEP_ITERS" --eval-iters 0 --eval-interval 100000
       done ;;
     scale)
-      # Same layout (TP, PP, MBS) every time; only the global batch changes. Speed only, like sweep.
-      set_layout "$TP" "$PP" "$MBS" "$RECOMPUTE"
+      # Same layout (TP, PP, MBS, and EP for MoE) every time; only the global batch changes.
+      # Speed only, like sweep.
+      set_layout "$TP" "$PP" "$MBS" "$RECOMPUTE" "$EP" "$DISPATCHER" "$CAPACITY"
       for GBS in $SCALE_GBS; do
         run_megatron "scale_gbs${GBS}" "${REAL_DATA_ARGS[@]}" \
+          --train-iters "$SWEEP_ITERS" --eval-iters 0 --eval-interval 100000
+      done ;;
+    moe_sweep)
+      for config in $MOE_CONFIGS; do
+        IFS=, read -r tp ep dispatcher mbs capacity <<< "$config"   # "1,4,alltoall,4,dropless"
+        set_layout "$tp" 1 "$mbs" none "$ep" "$dispatcher" "$capacity"
+        # Speed only, real data. A layout that does not fit fails alone; the loop goes on.
+        run_megatron "moe_tp${tp}_ep${ep}_${dispatcher}_mbs${mbs}_${capacity}" "${REAL_DATA_ARGS[@]}" \
           --train-iters "$SWEEP_ITERS" --eval-iters 0 --eval-interval 100000
       done ;;
   esac
