@@ -12,6 +12,8 @@
 #   done
 #   RUNS=moe_sweep MODEL=moe8x1.3b GBS=256 PROFILE=1 sbatch -N4 -t 01:30:00 \
 #       --exclude=l50060,l50151 scripts/megatron_train.sbatch                      # Day 8 (MoE, 4 nodes)
+#   RUNS=scale SCALE_GBS=64 PROFILE=all METRICS=1 NCCL_LOG=1 MODEL=gpt2.7b sbatch -N1 -t 00:30:00 \
+#       --exclude=l50060,l50151 scripts/megatron_train.sbatch                      # Day 9 (traces)
 #
 # One job runs several trainings one after another (RUNS), so the container is unpacked and the
 # job waits in the queue only once:
@@ -28,6 +30,10 @@
 #           (expert parallel size, token dispatcher, capacity; Day 8). scripts/parse_moe_sweep.py.
 # PROFILE=1 records 5 steps of rank 0 of every run with Nsight Systems and saves a table of GPU
 # kernel times next to the log (used for the all-to-all share of the MoE runs).
+# PROFILE=all records the same 5 steps on every rank, one report per rank (Day 9).
+# METRICS=1 adds GPU metrics (NVLink/PCIe traffic, SM use) and InfiniBand counters to the recordings.
+# NCCL_LOG=1 writes NCCL's start-up log per rank: which communicators exist and how each one
+# connects (NVLink or InfiniBand); scripts/parse_nccl_comms.py turns it into a table.
 #
 # Needs: scripts/get_megatron.sh, scripts/get_data.sh, then scripts/tokenize.sbatch (CPU job).
 # Output: results/raw/megatron/<jobid>/<run>.log; checkpoints on /scratch (each ~23 GB).
@@ -80,7 +86,10 @@ SWEEP_DATA=${SWEEP_DATA:-real}        # real or mock data for the sweep
 MOE_CONFIGS=${MOE_CONFIGS:-"1,4,alltoall,4,dropless 1,4,allgather,4,dropless 1,2,alltoall,4,dropless
                             1,1,alltoall,4,dropless 1,8,alltoall,4,dropless 1,8,allgather,4,dropless
                             2,2,alltoall,4,dropless 1,4,alltoall,4,1.0"}
-PROFILE=${PROFILE:-0}                 # 1: Nsight Systems on rank 0, steps 40-45 of every run
+PROFILE=${PROFILE:-0}                 # 1: Nsight Systems on rank 0, steps 40-45 of every run;
+                                      # all: on every rank
+METRICS=${METRICS:-0}                 # 1: + GPU metrics and InfiniBand counters (with PROFILE)
+NCCL_LOG=${NCCL_LOG:-0}               # 1: NCCL start-up log (communicators, transports) per rank
 # Global batches of "scale" (Day 7), two ways to add nodes:
 #   256          strong scaling: the same batch on every node count, so each GPU gets less work per
 #                step (gradient accumulation 16 on 1 node ... 1 on 16 nodes) but still sends all its
@@ -214,16 +223,32 @@ MOCK_DATA_ARGS=(--mock-data --tokenizer-type NullTokenizer --vocab-size 50257)
 # waiting for the next batch) and the gradient communication; it costs a little speed.
 # The "save-checkpoint" and "load-checkpoint" times are always printed.
 LOG_ARGS=(--log-interval 10 --log-throughput --timing-log-level 1)
-# Nsight Systems (PROFILE=1): Megatron switches the recording on at step 40 and off at step 45, on
-# rank 0 only; run_megatron starts rank 0 under "nsys profile" waiting for that signal. 5 steps
-# keep the file small; step 40 is well past the start-up steps.
+# Nsight Systems (PROFILE=1 or all): Megatron switches the recording on at step 40 and off at step
+# 45, on the ranks in --profile-ranks; run_megatron starts those ranks under "nsys profile" waiting
+# for that signal. 5 steps keep the files small; step 40 is well past the start-up steps.
+# --nvtx-ranges: Megatron marks its phases (forward, backward, optimizer, ...) as named NVTX ranges,
+# so the timeline shows which phase each kernel belongs to. NCCL marks its collectives itself.
 PROFILE_ARGS=()
-[ "$PROFILE" = 1 ] && PROFILE_ARGS=(--profile --profile-step-start 40 --profile-step-end 45
-                                    --profile-ranks 0)
+if [ "$PROFILE" = 1 ]; then
+  PROFILE_ARGS=(--profile --profile-step-start 40 --profile-step-end 45 --nvtx-ranges
+                --profile-ranks 0)
+elif [ "$PROFILE" = all ]; then
+  PROFILE_ARGS=(--profile --profile-step-start 40 --profile-step-end 45 --nvtx-ranges
+                --profile-ranks $(seq 0 $((SLURM_NTASKS - 1))))
+fi
 
 out="results/raw/megatron/$SLURM_JOB_ID"
 mkdir -p "$out" "$CACHE_DIR"
-[ "$PROFILE" = 1 ] && mkdir -p "$NSYS_DIR"
+[ "$PROFILE" != 0 ] && mkdir -p "$NSYS_DIR"
+# InfiniBand counters (METRICS=1): nsys reads them with libibmad, which the host has but the
+# container does not ("libibmad.so.5 ... not installed", job 29518600). Copy the host's two small
+# libraries (~190 KB) into deps/iblibs; only the nsys processes put that folder on their library
+# path. (The container's own libibumad, which libibmad needs, is newer and is used as is.)
+IBLIBS=$PWD/deps/iblibs
+if [ "$METRICS" = 1 ]; then
+  mkdir -p "$IBLIBS"
+  cp -L /usr/lib64/libibmad.so.5 /usr/lib64/libibnetdisc.so.5 "$IBLIBS/"
+fi
 {
   echo "job=$SLURM_JOB_ID nodes=$SLURM_NNODES gpus=$SLURM_NTASKS date=$(date -Is)"
   echo "megatron=$(git -C "$MEGATRON" describe --tags) sif=$SIF MODEL=$MODEL GBS=$GBS"
@@ -238,29 +263,49 @@ run_megatron() {
   # srun starts one process per GPU; each sets the rank variables Megatron (torch.distributed)
   # reads, then runs Megatron's GPT training script inside the container.
   #   --cpu-bind=map_ldom:3,1,7,5  each process on the CPU part (NUMA domain) closest to its GPU
-  #   With PROFILE=1, rank 0 runs under Nsight Systems ("nsys profile"): it records CUDA kernels
-  #   and NVTX ranges only between Megatron's start and stop signals (cudaProfilerApi) and writes
-  #   <name>.nsys-rep (in NSYS_DIR); the other ranks run as usual.
-  export PROFILE NSYS_OUT="$NSYS_DIR/$name"
+  #   With PROFILE=1 (rank 0) or PROFILE=all (every rank), those ranks run under Nsight Systems
+  #   ("nsys profile"): it records CUDA kernels and NVTX ranges only between Megatron's start and
+  #   stop signals (cudaProfilerApi) and writes <name>_rank<N>.nsys-rep (in NSYS_DIR).
+  #   METRICS=1: each process also samples its own GPU's counters (--gpu-metrics-devices: one
+  #   process per GPU, two cannot sample the same GPU), and the first process of each node the
+  #   node's InfiniBand counters (--nic-metrics, one per node is enough; "lf" = all counters at a
+  #   lower sampling rate; nsys 2026.5 in the container, older versions took "true").
+  #   NCCL_LOG=1: NCCL writes its start-up log (INIT: each communicator, its ranks and nodes;
+  #   GRAPH: the rings/trees it builds and the link each hop uses) to one file per rank.
+  export PROFILE METRICS NCCL_LOG IBLIBS NSYS_OUT="$NSYS_DIR/$name" NCCL_OUT="$PWD/$out/${name}_nccl"
   srun --cpus-per-task="$SLURM_CPUS_PER_TASK" --cpu-bind=map_ldom:3,1,7,5 \
     "${CONTAINER[@]}" bash -c '
       export RANK=$SLURM_PROCID WORLD_SIZE=$SLURM_NTASKS LOCAL_RANK=$SLURM_LOCALID
-      if [ "$PROFILE" = 1 ] && [ "$RANK" = 0 ]; then
-        exec nsys profile --sample=none --trace=cuda,nvtx --capture-range=cudaProfilerApi \
-          --capture-range-end=stop --force-overwrite=true --output="$NSYS_OUT" \
-          python -u '"$MEGATRON"'/pretrain_gpt.py "$@"
+      if [ "$NCCL_LOG" = 1 ]; then
+        export NCCL_DEBUG=INFO NCCL_DEBUG_SUBSYS=INIT,GRAPH NCCL_DEBUG_FILE="${NCCL_OUT}_rank$RANK.log"
+        # NCCL 2.32 connects the GPUs of a communicator only at its first collective, so the lines
+        # that say how each hop connects ("via P2P/..." or "via NET/IB/...") come later and do not
+        # say which communicator they belong to (job 29518651). Connect at start-up instead: the
+        # lines then sit between "Init START" and "Init COMPLETE" of their communicator.
+        # (No apostrophes in comments here: this code is inside a single-quoted string.)
+        export NCCL_RUNTIME_CONNECT=0
+      fi
+      if [ "$PROFILE" = all ] || { [ "$PROFILE" = 1 ] && [ "$RANK" = 0 ]; }; then
+        NSYS_ARGS=(--sample=none --trace=cuda,nvtx --capture-range=cudaProfilerApi
+                   --capture-range-end=stop --force-overwrite=true --output="${NSYS_OUT}_rank$RANK")
+        if [ "$METRICS" = 1 ]; then
+          NSYS_ARGS+=(--gpu-metrics-devices="$LOCAL_RANK")
+          export LD_LIBRARY_PATH=$IBLIBS:$LD_LIBRARY_PATH
+          [ "$LOCAL_RANK" = 0 ] && NSYS_ARGS+=(--nic-metrics=lf)
+        fi
+        exec nsys profile "${NSYS_ARGS[@]}" python -u '"$MEGATRON"'/pretrain_gpt.py "$@"
       fi
       exec python -u '"$MEGATRON"'/pretrain_gpt.py "$@"' _ \
       "${MODEL_ARGS[@]}" "${TRAIN_ARGS[@]}" --global-batch-size "$GBS" \
       "${LAYOUT_ARGS[@]}" "${LOG_ARGS[@]}" "${PROFILE_ARGS[@]}" "$@" \
     > "$out/$name.log" 2>&1
   echo "exit code $? ($(date +%T))"
-  # Kernel table of the recording: total GPU time per kernel name (NCCL kernels included), as CSV.
-  # Runs on this (first) node inside the container, which has nsys; needs no GPU.
-  if [ -f "$NSYS_OUT.nsys-rep" ]; then
+  # Kernel table of rank 0's recording: total GPU time per kernel name (NCCL kernels included), as
+  # CSV. Runs on this (first) node inside the container, which has nsys; needs no GPU.
+  if [ -f "${NSYS_OUT}_rank0.nsys-rep" ]; then
     "${CONTAINER[@]}" nsys stats --report cuda_gpu_kern_sum --format csv --force-export=true \
-      --output "$NSYS_OUT" "$NSYS_OUT.nsys-rep" > /dev/null 2>&1
-    cp "${NSYS_OUT}_cuda_gpu_kern_sum.csv" "$out/${name}_kernels.csv" \
+      --output "${NSYS_OUT}_rank0" "${NSYS_OUT}_rank0.nsys-rep" > /dev/null 2>&1
+    cp "${NSYS_OUT}_rank0_cuda_gpu_kern_sum.csv" "$out/${name}_kernels.csv" \
       || echo "no kernel table for $name"
   fi
   # Short summary in the job log: last progress line, peak memory, checkpoint times.

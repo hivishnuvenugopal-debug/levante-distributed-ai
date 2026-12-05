@@ -89,6 +89,22 @@ Running log of things that broke and how they were fixed (symptom → cause → 
 - **Fix:** the 1-node point ran at MBS 2 (job 29505474, 49.7 GiB). MBS 2 is 9% slower (measured at 4 nodes), noted
   with the scaling results. 0.1 node-hours.
 
+## (minor) InfiniBand counters in the container: libibmad missing (2026-12-05)
+- **Symptom (job 29518600):** every rank stopped within seconds: `The libibmad.so.5 library(ies) are not installed;
+  they are required by network profiling capabilities`, from `nsys profile --nic-metrics` inside the container.
+- **Cause:** the NGC container has nsys but not `libibmad` (InfiniBand management datagrams), which nsys needs to read
+  the NIC counters. The host has it, which is why the Day 0 profiler check (host nsys) worked. Also, nsys 2026.5 takes
+  `--nic-metrics=lf` instead of `true`. `nsys status --network` inside the container shows both.
+- **Fix:** with `METRICS=1` the job copies the host's `libibmad.so.5` and `libibnetdisc.so.5` (~190 KB) to
+  `deps/iblibs` and puts that folder on the library path of the nsys processes only. 0.01 node-hours.
+
+## (minor) An apostrophe in a comment broke the job script (2026-12-05)
+- **Symptom:** `bash -n scripts/megatron_train.sbatch`: `syntax error near unexpected token 'fi'`, right after adding
+  a comment inside the `srun ... bash -c '...'` block.
+- **Cause:** the code run on every rank is one single-quoted string; the word "communicator's" in a comment closed it.
+- **Fix:** no apostrophes in that block (noted in a comment there). Caught by `bash -n` before submitting; no cost.
+  **Lesson:** `bash -n` and `sbatch --test-only` after every edit of a job script.
+
 ## (minor) allreduce benchmark overflowed (2026-12-02)
 - **Symptom:** the benchmark summed `torch.ones` in place 60 times, so values grew as world_size^60. That is `inf` in fp32 from 8 GPUs up.
 - **Fix:** `ReduceOp.AVG` in the timed loop, so values stay 1.0 (kept in `scripts/allreduce.py`).

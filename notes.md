@@ -385,10 +385,77 @@ tokens/s/GPU (36% MFU) vs dense 2.7B 11,797 (64%).
 - 10.4 node-hours for all of Day 8 (sheet budget 22): first start failed 0.5, phase A 3.7, phase B 6.2 (incl. the
   1-node out-of-memory run, 0.1).
 
+## Traces, communicators and network counters (Day 9, 2026-12-05/06)
+Dense GPT 2.7B, TP1 PP1 (the Day 6/7 winner), weak-scaling batch 64 x nodes, 60 steps, Nsight Systems on every rank
+for steps 40-45 (`RUNS=scale PROFILE=all METRICS=1 NCCL_LOG=1`, `scripts/megatron_train.sbatch`):
+- `PROFILE=all`: every rank under `nsys profile --capture-range=cudaProfilerApi`, Megatron's `--profile-ranks <all>
+  --nvtx-ranges`; one report per rank, `/scratch/.../nsys/<job>/scale_gbs<B>_rank<R>.nsys-rep` (~9 MB each).
+- `METRICS=1`: `--gpu-metrics-devices=<local rank>` (each process samples its own GPU) and `--nic-metrics=lf` on the
+  first process of each node. nsys in the container needs the host's `libibmad` (copied to `deps/iblibs`, see war
+  stories). High-frequency NIC sampling is not supported by these cards; `lf` is.
+- `NCCL_LOG=1`: `NCCL_DEBUG=INFO NCCL_DEBUG_SUBSYS=INIT,GRAPH`, one file per rank, and `NCCL_RUNTIME_CONNECT=0`
+  (NCCL 2.32 otherwise connects lazily and the transport lines cannot be assigned to a communicator).
+
+| Nodes | Job | Step s | Compute kernels (5 steps, rank 0) | NCCL kernels | NCCL share | IB sent per node and step |
+|---|---|---|---|---|---|---|
+| 1 | 29518651 | 2.84 | 13.9 s | 0.33 s | 2.3% | - |
+| 2 | 29518781 | 3.10 | 13.9 s | 1.70 s | 10.9% | 14.1 GB (model 13.9) |
+| 4 | 29518782 | 3.14 | 13.9 s | 2.48 s | 15.1% | 15.1 GB (model 14.9) |
+
+Step times match Day 7 (2.86 / 3.10 / 3.13 s); recorded steps are ~0.8-0.9 s slower (profiling cost). 1.1 node-hours.
+- **Same work per GPU, more communication:** compute kernel time is identical on 1, 2 and 4 nodes; the NCCL share
+  grows 2.3 -> 10.9 -> 15.1%.
+- **Ring model confirmed by the NIC counters:** bytes leaving a node per step = one GPU's ring traffic,
+  (n-1)/n x 6 B x 2.65B (within 1.5%). The node's two ports share it exactly evenly (both `NCCL_IB_HCA` ports used).
+- **The network is saturated during the DP sync:** both ports peak at 24.9-25.4 GB/s, the HDR200 line rate. Send waits
+  (ticks with data but no credits) are 0: no congestion, the link itself is the limit.
+- **Open for Day 10:** NCCL AllReduce time on rank 0 grows 0.12 s (2 nodes) -> 0.76 s (4 nodes) per 5 steps, more than
+  its few bytes explain: likely waiting for other ranks (NCCL kernels include waiting). `nsys recipe nccl_straggler`.
+- **Multi-report view:** `nsys recipe nccl_sum --input <folder of 16 reports>` (in the container) reads all ranks as one
+  set and writes `recipe_nccl_sum.nsys-analysis`, which opens in the Nsight Systems GUI. Other recipes there:
+  `nccl_gpu_overlap_trace`, `nccl_straggler`, `gpu_metric_util_map`, `cuda_gpu_kern_sum`. The parquet outputs need
+  the container's Python (the module's pandas has no pyarrow).
+
+### Communicator -> transport (`scripts/parse_nccl_comms.py`, `results/day9_communicators.csv`)
+MoE 8x1.3B, TP2 PP2 EP2 DP4 on 4 nodes (job 29518783, NCCL log only, 4.9 s/step): every group kind exists, TP and EP
+inside a node, DP and PP across nodes. 138 communicators; the parser names each by matching its ranks with Megatron's
+rank order (tp-dp-pp dense, tp-ep-edp-pp experts). One line per kind:
+
+| Megatron group | GPUs | nodes | how many | e.g. ranks | transport |
+|---|---|---|---|---|---|
+| all ranks | 16 | 4 | 2 | 0-15 | NVLink + InfiniBand + GPUDirect RDMA |
+| TP+DP | 8 | 2 | 4 | 0-7 | NVLink + InfiniBand + GPUDirect RDMA |
+| TP+EP+PP | 8 | 2 | 4 | 0-3, 8-11 | NVLink + InfiniBand + GPUDirect RDMA |
+| DP | 4 | 2 | 8 | 0,2,4,6 | NVLink + InfiniBand + GPUDirect RDMA |
+| TP+PP (model parallel) | 4 | 2 | 4 | 0,1,8,9 | NVLink + InfiniBand + GPUDirect RDMA |
+| TP+EP | 4 | 1 | 4 | 0-3 | NVLink |
+| TP | 2 | 1 | 24 | 0,1 | NVLink |
+| EP | 2 | 1 | 8 | 0,2 | NVLink |
+| PP | 2 | 2 | 8 | 1,9 / 2,10 | InfiniBand + GPUDirect RDMA |
+| PP | 2 | 2 | 8 | 0,8 / 3,11 | **InfiniBand without GPUDirect RDMA** |
+| expert-DP | 2 | 2 | 4 | 1,5 / 2,6 | InfiniBand + GPUDirect RDMA |
+| expert-DP | 2 | 2 | 4 | 0,4 / 3,7 | **InfiniBand without GPUDirect RDMA** |
+| single-GPU groups | 1 | 1 | 56 | 0 | none |
+
+Dense TP1 runs (1/2/4 nodes): 7 communicators over all GPUs (DP, TP+DP, world; Megatron makes several with the same
+ranks), NVLink on 1 node, NVLink + InfiniBand + GPUDirect RDMA on 2 and 4.
+- **TP and EP stay on NVLink** as intended (TP x EP = 4 = one node).
+- **Groups with one GPU per node lose GPUDirect RDMA on GPU0 and GPU3.** Only GPU1 and GPU2 have a NIC on their PCIe
+  switch; GPU0/GPU3 are SYS to both NICs (topology section). In groups with several GPUs per node NCCL uses PXN: GPU0
+  hands its data over NVLink to GPU1, which sends it with GDR (log: `via NET/SPCX/0(1)/GDRDMA`, "(1)" = through
+  rank 1's NIC). A group with one GPU per node has no partner to hand off to, so GPU0/GPU3 send through a distant NIC
+  via host memory (`via NET/SPCX/1`, no GDRDMA). This hits PP and, on Day 8 (EP4: expert-DP rings with one GPU per
+  node), the expert-weight sync of half the GPUs: a likely part of the gap between the fixed estimate (0.98 s) and the
+  measurement (1.35 s) at 16 nodes.
+- Network plugin: NCCL uses the container's Spectrum-X plugin (`NET/SPCX`) for InfiniBand.
+- Not covered: an EP group across nodes (EP8). Reminder for Day 10 (sheet row 28).
+
 ## Profilers (checked 2026-12-02, job 29443821)
 - `module load nvhpc/26.1-gcc-13.4.0`: Nsight Systems 2025.6.1 (`nsys`), Nsight Compute 2025.4 (`ncu`). The `ncu` in the pytorch module is a broken stub.
 - Driver setting `RmProfilingAdminOnly: 0`, so GPU counters are open to normal users.
 - Tested on one GPU with `scripts/experiments/profiler_check.sbatch`: nsys timeline with NVTX, nsys `--gpu-metrics-devices` (627k samples), nsys `--nic-metrics` (IB counters of both ports), and ncu on one kernel all work.
+- In the container (Day 9): Nsight Systems 2026.5.2. `--nic-metrics` takes `lf`/`hf`/`hf-via-dts`/`none` (not
+  `true`); needs the host's `libibmad.so.5` on the library path. `nsys recipe` (multi-report analysis) works there.
 
 ## nccl-tests so far (8 GB messages, busbw GB/s, NCCL 2.26.2, PXN off, l50060 excluded)
 | Nodes | all_reduce | reduce_scatter | all_gather | alltoall | Job |
@@ -405,6 +472,8 @@ All data in `results/nccl_tests.csv`, plot in `plots/nccl_busbw_vs_size.png` (`s
 - The first 8-node run (job 29443272) reached only ~26 GB/s; the rerun on other nodes reached 43.5 (war story #3): node l50151 caps every ring at ~26 GB/s without any IB port errors (2-node check, job 29444703). Both runs are kept in the CSV but left out of the table and plot. Exclude it: `--exclude=l50060,l50151`.
 
 ## Open questions
+- Day 10: why does rank 0 spend 0.76 s per 5 steps in AllReduce at 4 nodes (0.12 s at 2)? Does PP/expert-DP without
+  GPUDirect RDMA on GPU0/GPU3 measurably slow those groups (compare GPU1 vs GPU0 in the traces)?
 - MoE: does dropless routing catch up with capacity 1.0 once the router is balanced (longer run)? How much do
   overlap and bf16 gradient reduce recover of MoE scaling (Day 11)? EP8 with allgather was not rerun.
 - Is the layout the same on every a100_80 node? Spot-check another node's `nvidia-smi topo -m` in the 2-node run.

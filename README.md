@@ -6,8 +6,9 @@ Distributed GPU training and inference experiments on the DKRZ Levante GPU parti
 Done: environment, NCCL tests on 1-16 nodes, Megatron-LM in the NGC container (1-node GPT 1.3B),
 memory/communication estimator, real data (FineWeb-Edu, GPT-2 tokenizer) and a first 2-node training run
 with checkpoint save/resume, a 10-layout parallelism sweep of GPT 2.7B on 4 nodes, scaling from 1 to 16 nodes,
-a Mixture-of-Experts model (expert-parallel sweep, scaling vs dense).
-Next: profiling, fault tolerance, multi-node inference.
+a Mixture-of-Experts model (expert-parallel sweep, scaling vs dense), Nsight Systems traces on every rank with GPU and
+InfiniBand counters, and a map of NCCL communicators to transports.
+Next: time breakdown from traces, one optimization, fault tolerance, multi-node inference.
 
 ## Layout
 
@@ -37,6 +38,7 @@ scripts/plot_loss.py          Loss curve + checkpoint-resume check -> plots/day5
 scripts/plot_scaling.py       Scaling runs (1-16 nodes), dense and/or MoE -> results/<name>.csv, plots/<name>.png
 scripts/parse_sweep.py        Sweep logs -> results/day6_sweep.csv and a Markdown table
 scripts/parse_moe_sweep.py    MoE sweep logs + kernel tables -> results/day8_moe_sweep.csv (token-exchange share)
+scripts/parse_nccl_comms.py   NCCL start-up logs -> which communicator uses NVLink / InfiniBand (results/day9_communicators.csv)
 results/topology/             Raw node topology output
 notes.md                      System facts, topology, open questions
 war_stories.md                Problems found and how they were fixed
@@ -148,5 +150,19 @@ EP4 alltoall (dropless) from 1 to 16 nodes, vs dense GPT 2.7B (`plots/day8_moe_v
   one GPU per node, so their gradients cross InfiniBand without being combined over NVLink first (1.35 s per step
   at 16 nodes vs 0.38 s for dense 2.7B). The 1-node MoE point ran at micro-batch 2 (MBS 4 did not fit), which makes
   the MoE efficiencies ~9% too high.
+
+Traces (Nsight Systems on every rank, with GPU metrics and InfiniBand counters), GPT 2.7B, same work per GPU:
+
+| Nodes | NCCL share of GPU time | InfiniBand bytes sent per node and step |
+|---|---|---|
+| 1 | 2.3% | - |
+| 2 | 10.9% | 14.1 GB |
+| 4 | 15.1% | 15.1 GB |
+
+- The NIC counters match the ring model within 1.5%, and both ports run at their 25 GB/s line rate during the gradient
+  sync, without congestion.
+- Communicator map (`results/day9_communicators.csv`): TP and EP stay on NVLink; DP and PP use InfiniBand with
+  GPUDirect RDMA, except in groups with one GPU per node, where the two GPUs without a nearby NIC (GPU0, GPU3) send
+  through host memory.
 
 Details in [war_stories.md](war_stories.md) and [notes.md](notes.md).
