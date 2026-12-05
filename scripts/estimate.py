@@ -168,15 +168,34 @@ def communication(m, c):
     # DP with the distributed optimizer, once per step: reduce-scatter the fp32 gradients (4 B)
     # and all-gather the updated bf16 weights (2 B). Experts use the smaller expert-DP group.
     dense, expert = params_per_gpu(m, tp, pp, ep)
-    gbytes = 0.0
+    link = group_link(tp * dp)
+    gbytes, seconds = 0.0, 0.0
     if dp > 1:
-        gbytes += (dp - 1) / dp * dense * 6 / 1e9
+        part = (dp - 1) / dp * dense * 6 / 1e9
+        gbytes += part
+        seconds += dp_seconds(part, link, tp)
     if expert and dp // ep > 1:
-        gbytes += (dp // ep - 1) / (dp // ep) * expert * 6 / 1e9
+        part = (dp // ep - 1) / (dp // ep) * expert * 6 / 1e9
+        gbytes += part
+        seconds += dp_seconds(part, link, tp * ep)
     if gbytes:
-        link = group_link(tp * dp)
-        out["DP"] = (gbytes, link, gbytes / BUSBW[link]["gather"])
+        out["DP"] = (gbytes, link, seconds)
     return out
+
+
+def dp_seconds(gbytes, link, stride):
+    """Time of one DP sync of `gbytes` per GPU, for DP groups whose ranks are `stride` apart.
+
+    A ring over nodes sends each GPU's share through the node's InfiniBand ports once, so the
+    nccl-tests bus bandwidth (~40 GB/s) is really the node's bandwidth. With stride > 1 the GPUs
+    of one node belong to different DP groups (TP2: 2 groups, TP4 or EP4: 4), whose rings all run at
+    the same time through the same 2 ports: each gets 1/stride of the bandwidth.
+    Measured, DP sync on 4 nodes (Day 6, dense 2.7B): TP1 0.36 s, TP2 0.33 s, TP4 0.31 s, nearly the
+    same, as this predicts (the bytes per GPU fall by TP, the rings sharing a node grow by TP).
+    Day 8 MoE: the expert weights (stride TP x EP = 4) took 1.1 s, 4x what a full ring would take.
+    Inside one node (NVLink) every GPU has its own links, so no sharing."""
+    rings_per_node = min(stride, GPUS_PER_NODE) if link == "ib" else 1
+    return gbytes * rings_per_node / BUSBW[link]["gather"]
 
 
 # ---------------------------------------------------------------------------------------------

@@ -140,6 +140,16 @@ No overlap is assumed, so step times are upper bounds meant for ranking.
 Check against job 29452172 (1.3B, 1 node): parameter counts exact; memory 26.2 / 15.1 / 9.5 GB vs the corrected peaks
 26.0 / 14.9 / 9.3 GiB; TP=2/4 step time 1.64/2.00 s vs 2.01/2.29 s measured. Smaller matrix multiplications under TP are not modelled, so TP > 1 looks better than it is.
 
+**Fix after Day 8 (2026-12-05): DP rings that share a node share its InfiniBand ports.** A ring over nodes sends each
+GPU's share through the node's IB ports once, so the ~40 GB/s nccl-tests bus bandwidth is the *node's*. With TP2 (or
+TP4, or EP4 for expert weights) the 2 (4) GPUs of a node are in different DP groups whose rings run at the same time,
+so each gets 1/2 (1/4) of it. Before, each ring got the full 40 GB/s. Measured DP sync on 4 nodes (Day 6, 2.7B):
+TP1 0.36 s, TP2 0.33 s, TP4 0.31 s; estimate before 0.37 / 0.17 / 0.075 s, after 0.37 / 0.35 / 0.30 s.
+Step-time error for Day 6 TP > 1: TP2 14 -> 9%, TP4 10 -> 4%, TP2 PP2 18 -> 15%, TP4 PP2 12 -> 10%, TP2 PP4
+26% unchanged (its DP stays on NVLink); the rest is the small GEMMs. MoE expert sync on 1-16 nodes:
+0.02-0.98 s estimated vs 0.03-1.35 s measured (was 0.25 s at 4 nodes vs 1.11). TP1 dense estimates are unchanged.
+The shortlists below are from before the fix: TP > 1 rows and MoE rows would now be ~0.2-0.5 s slower.
+
 Shortlists below use GPT-2's vocabulary (50257), the tokenizer of the real data from Day 5 on. With the first version's
 32000 the same configs came out in the same order, ~1.7% faster and up to 1 GB smaller (bigger logits layer now).
 
@@ -234,19 +244,20 @@ GPT 2.7B (32 layers, hidden 2560, GPT-2 vocabulary), 16 GPUs (l50115, l50118, l5
 global batch 256 x 2048 tokens, micro-batch 4, FineWeb-Edu, 60 steps per layout, mean of steps 30-60.
 `RUNS=sweep MODEL=gpt2.7b GBS=256 sbatch -N4 ... scripts/megatron_train.sbatch`; table by `scripts/parse_sweep.py 29470746`
 (`results/day6_sweep.csv`). Wall time 55 min 46 s = **3.7 node-hours** for all 10 layouts.
+Estimates from the estimator as fixed after Day 8 (DP rings sharing a node's IB ports, see Estimator section).
 
 | TP | PP | DP | recompute | step s | estimate s | est. error | tokens/s/GPU | TFLOP/s/GPU | MFU | peak memory GiB (est. GB) |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1 | 1 | 16 | none | **3.12** | 3.33 | -6% | **10490** | **177** | 57% | 42.0 (42) |
 | 1 | 2 | 8 | none | 3.48 | 3.53 | -1% | 9422 | 159 | 51% | 32.7 (35) |
 | 1 | 4 | 4 | none | 3.83 | 3.57 | +7% | 8554 | 144 | 46% | 29.4 (31) |
-| 2 | 1 | 8 | none | 3.94 | 3.44 | +15% | 8324 | 140 | 45% | 22.0 (22) |
+| 2 | 1 | 8 | none | 3.94 | 3.61 | +9% | 8324 | 140 | 45% | 22.0 (22) |
 | 1 | 1 | 16 | full | 3.98 | - | - | 8244 | 139 | 45% | 20.7 |
-| 2 | 2 | 4 | none | 4.16 | 3.54 | +18% | 7883 | 133 | 43% | 17.4 (19) |
-| 4 | 1 | 4 | none | 4.33 | 3.95 | +10% | 7570 | 128 | 41% | 12.0 (12) |
-| 4 | 2 | 2 | none | 4.49 | 4.01 | +12% | 7306 | 123 | 40% | 9.7 (10) |
+| 2 | 2 | 4 | none | 4.16 | 3.62 | +15% | 7883 | 133 | 43% | 17.4 (19) |
+| 4 | 1 | 4 | none | 4.33 | 4.18 | +4% | 7570 | 128 | 41% | 12.0 (12) |
+| 4 | 2 | 2 | none | 4.49 | 4.09 | +10% | 7306 | 123 | 40% | 9.7 (10) |
 | 2 | 4 | 2 | none | 4.51 | 3.58 | +26% | 7270 | 123 | 39% | 15.8 (17) |
-| 8 | 1 | 2 | none | 11.85 | 10.5 | +13% | 2765 | 47 | 15% | 7.0 |
+| 8 | 1 | 2 | none | 11.85 | 10.57 | +12% | 2765 | 47 | 15% | 7.0 |
 
 - **Winner: TP1 PP1 DP16** (pure data parallelism). The 2.7B model fits on one GPU (42 of 80 GiB), so any model
   splitting only adds communication and makes the matrix multiplications smaller. Day 7 scales this layout.
@@ -254,7 +265,9 @@ global batch 256 x 2048 tokens, micro-batch 4, FineWeb-Edu, 60 steps per layout,
   gradient. Timers (slowest rank): gradient reduce-scatter 245 ms + weight all-gather 114 ms = 359 ms (11.5% of the
   step), estimator 0.37 s: the DP communication estimate holds at 4 nodes too.
 - Memory estimates are right within 0-2 GB in every layout (slightly high only with PP > 1).
-- Step-time estimates are 10-26% optimistic whenever TP > 1 (smaller matrix multiplications, not modelled; as on Day 4).
+- Step-time estimates are 4-26% optimistic whenever TP > 1 (smaller matrix multiplications, not modelled; as on Day 4).
+  Before the Day 8 fix it was 10-26%: with TP2/TP4 the 2/4 DP rings of a node share its IB ports, so the DP sync stays
+  ~0.31-0.33 s instead of shrinking with TP (the old estimate gave 0.17 / 0.075 s).
   Without TP the estimate is within 7%; PP costs a little more than its bubble as PP grows (PP4 +7%).
 - **TP across nodes: TP8 is 2.7x slower than TP4** (11.85 vs 4.33 s, 15% MFU). TP sends activations every layer; over
   InfiniBand (~44 GB/s per ring instead of NVLink ~230) that dominates. Keep TP inside a node.
@@ -328,7 +341,8 @@ MFU counts the FLOPs of the 2 active experts per token (Megatron's count). Dense
   which crashes with allgather). Allgather sends every token to every GPU, so it should lose more across nodes.
 - **MBS 2 costs 9%** vs MBS 4 (smaller GEMMs); memory 34 vs 50 GiB.
 - **The estimator is 40-90% optimistic for MoE** (2-13 GB low on memory). It leaves out: router imbalance, small
-  per-expert GEMMs, and the expert-weight DP sync cost (below). Ranking: right about EP8 last, wrong about EP4 > EP2.
+  per-expert GEMMs, and (fixed since) the expert-weight DP sync cost (below). Ranking: right about EP8 last, wrong
+  about EP4 > EP2. The est. column above is from the fixed estimator (still 15-45% optimistic).
 - Profiling cost: the step with Nsight recording (steps 40-45) is ~0.7 s slower; the 4-node scaling run without
   Nsight took 4.69 s vs 4.79 s here.
 
@@ -359,9 +373,10 @@ tokens/s/GPU (36% MFU) vs dense 2.7B 11,797 (64%).
   to 8 nodes and then flattens; weak efficiency follows (79% at 8, 81% at 16).
   Rough check: 1.61B x 6 B x 15/16 / 11 GB/s = 0.82 s + shared part 0.07 s = 0.9 s vs 1.35 s measured.
 - **Strong scaling at 16 nodes:** ~1.4 s fixed DP sync vs ~0.8 s compute per step: 43%.
-- **The estimator misses this** (0.25 s predicted at 4 nodes, 1.1 s measured): it gives expert bytes the dense ring
-  bandwidth. Fix: give expert-DP bytes the node's IB bandwidth divided by the number of expert-DP rings that share a
-  node (GPUs per node / TP, here 4).
+- **The estimator missed this** (0.25 s predicted at 4 nodes, 1.1 s measured): it gave expert bytes the full ring
+  bandwidth. Fixed on 2026-12-05 (Estimator section above): now 0.80 s at 4 nodes, 0.98 s at 16 (measured 1.11,
+  1.35). With the fix, estimated efficiencies are 72% weak / 39% strong at 16 nodes, matching the MBS-corrected
+  measurements (~74% / ~39%); the plot's estimate lines are from the fixed estimator.
 - What could help: overlapping the DP sync with backward (`--overlap-grad-reduce`/`--overlap-param-gather`, Day 11),
   reducing gradients in bf16 instead of fp32 (`--grad-reduce-in-bf16`, half the gradient bytes), or fewer experts per
   GPU. EP cannot grow inside a node beyond 4 GPUs.
@@ -392,5 +407,4 @@ All data in `results/nccl_tests.csv`, plot in `plots/nccl_busbw_vs_size.png` (`s
 ## Open questions
 - MoE: does dropless routing catch up with capacity 1.0 once the router is balanced (longer run)? How much do
   overlap and bf16 gradient reduce recover of MoE scaling (Day 11)? EP8 with allgather was not rerun.
-- Estimator: model expert-DP rings sharing a node's IB ports (Day 8); re-check MoE estimates after the fix.
 - Is the layout the same on every a100_80 node? Spot-check another node's `nvidia-smi topo -m` in the 2-node run.
