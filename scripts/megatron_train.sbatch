@@ -114,6 +114,11 @@ set -a; source configs/nccl.env; set +a   # both InfiniBand ports; PXN stays on 
 # order the code asks for it (Megatron's own examples set it the same way).
 export CUDA_DEVICE_MAX_CONNECTIONS=1
 export OMP_NUM_THREADS=8
+# Triton (used by Transformer Engine's MoE token-sorting kernels) compiles kernels on first use and
+# caches them, by default in ~/.triton on the home file system (NFS). 16 processes writing and
+# reading that cache at once failed with "Stale file handle" (job 29495075). Each node's own /tmp
+# avoids that; the cache is a few MB.
+export TRITON_CACHE_DIR=/tmp/$USER-triton-$SLURM_JOB_ID
 export MASTER_ADDR=$(scontrol show hostnames "$SLURM_JOB_NODELIST" | head -n1)
 export MASTER_PORT=$((20000 + SLURM_JOB_ID % 20000))
 
@@ -148,9 +153,14 @@ case $MODEL in
                 # evenly over the experts (otherwise a few experts get most tokens and their GPUs
                 # become the bottleneck). 1e-2 is the usual weight.
                 --moe-router-load-balancing-type aux_loss --moe-aux-loss-coeff 1e-2
-                # Speed: run all local experts in one grouped matrix multiplication, and sort
-                # tokens by expert with one fused kernel (both from Transformer Engine).
-                --moe-grouped-gemm --moe-permute-fusion) ;;
+                # Speed: run all local experts in one grouped matrix multiplication (Transformer
+                # Engine). The fused token-sorting kernel is added in set_layout (alltoall only).
+                --moe-grouped-gemm
+                # No bias vectors in the linear layers (as in common MoE models such as Mixtral).
+                # Megatron's grouped expert MLP does not support biases together with its fused
+                # bias+dropout kernel, nor expert biases with TP > 1: job 29493711 stopped at
+                # start-up with exactly these two errors. A bias is ~0.01% of the parameters.
+                --disable-bias-linear) ;;
   *) echo "unknown MODEL=$MODEL"; exit 1 ;;
 esac
 MODEL_ARGS+=(--seq-length 2048 --max-position-embeddings 2048)
@@ -181,6 +191,11 @@ set_layout() {
     # that are dropped (they skip the MLP and only keep their residual path). Without it the MoE
     # is "dropless": every token is computed, however uneven the routing.
     [ "${7:-dropless}" != dropless ] && LAYOUT_ARGS+=(--moe-expert-capacity-factor "$7")
+    # Sort tokens by expert with one fused kernel (Transformer Engine). Only with alltoall: with
+    # the allgather dispatcher it stops when a GPU's experts receive no tokens at all
+    # ("moe_permute (mask map) requires num_out_tokens > 0", job 29495733), which happens early in
+    # training while the router is still uneven. Allgather then sorts with plain PyTorch.
+    [ "${6:-alltoall}" = alltoall ] && LAYOUT_ARGS+=(--moe-permute-fusion)
   fi
   return 0
 }

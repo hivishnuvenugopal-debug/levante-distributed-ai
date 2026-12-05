@@ -294,6 +294,82 @@ the same in both kinds at a given node count.
   per-step costs (DP sync, optimizer) are shared by more work.
 - Run-to-run: the 4-node run repeats Day 6 (other nodes) within 0.3% (3.13 vs 3.12 s).
 
+## Mixture of Experts: expert-parallel sweep and scaling (Day 8, 2026-12-04/05)
+Model `MODEL=moe8x1.3b`: the 1.3B shape (24 layers, hidden 2048) with 8 experts per MLP layer, top-2 routing,
+load-balancing loss 1e-2, grouped GEMM, no biases; 7.0B parameters in total, ~1.3B + 2 experts' worth active per
+token. Dropless unless a capacity factor is given. Real data, 60 steps, mean of steps 21-60.
+
+### Phase A: layouts on 4 nodes (jobs 29495075, 29495733, 29509562; `RUNS=moe_sweep PROFILE=1`)
+Global batch 256 x 2048. Token-exchange share from an Nsight Systems kernel table of rank 0, steps 40-45
+(`scripts/parse_moe_sweep.py`, `results/day8_moe_sweep.csv`): alltoall = NCCL SendRecv kernel time; allgather =
+AllGather + ReduceScatter kernel time minus Megatron's DP sync timers. Includes time spent waiting for the slowest GPU.
+
+| TP | EP | Dispatcher | MBS | Capacity | Step s (est.) | tokens/s/GPU | MFU | Token exchange | Memory GiB (est. GB) | Loss at 60 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 4 | alltoall | 4 | 1.0 (drops) | 3.75 (2.72) | 8,727 | 37% | 12% | 43.4 (41) | 7.09 |
+| 1 | 2 | alltoall | 4 | dropless | 4.34 (2.91) | 7,546 | 32% | 18% | 58.6 (51) | 7.30 |
+| 1 | 4 | alltoall | 4 | dropless | 4.79 (2.72) | 6,842 | 29% | 22% | 50.3 (41) | 7.21 |
+| 1 | 4 | allgather | 4 | dropless | 4.96 (2.72) | 6,606 | 28% | 19% | 50.9 (41) | 7.24 |
+| 1 | 4 | alltoall | 2 | dropless | 5.21 (2.72) | 6,290 | 27% | 21% | 34.0 (30) | 7.23 |
+| 2 | 2 | alltoall | 4 | dropless | 5.51 (2.82) | 5,943 | 26% | 14% | 32.4 (28) | 7.22 |
+| 1 | 8 | alltoall | 4 | dropless | 6.99 (4.34) | 4,685 | 20% | **53%** | 50.1 (37) | 7.25 |
+| 1 | 1 | alltoall | 4 | dropless | out of memory (71 GiB allocated) | | | | | |
+| 1 | 8 | allgather | 4 | dropless | crashed (fused permute, see below); not rerun | | | | | |
+
+MFU counts the FLOPs of the 2 active experts per token (Megatron's count). Dense GPT 2.7B on the same nodes: 57%.
+- **EP across nodes is the expensive choice:** EP8 spends 53% of the step in token exchange over InfiniBand (alltoall
+  ~10-12 GB/s busbw, Day 3) vs 18-22% when the experts stay in one node (NVLink). As the estimator predicted.
+- **Dropping tokens is 22% faster** (capacity 1.0: 3.75 vs 4.79 s), slightly better loss at step 60 (7.09 vs 7.21).
+  Early in training the router is uneven (load-balancing loss 1.42 at step 10, 1.06 at 60; 1.0 = even): without a
+  capacity limit the busiest GPU's experts set the pace. The gap should shrink as routing evens out.
+- **The step time keeps falling during the 60 steps** (EP4 alltoall: 6.4 s at step 10, 4.2 s at 60) for the same
+  reason. 60-step numbers overstate MoE's steady cost; every layout and node count averages the same steps.
+- **Dispatchers inside a node are close:** allgather 3.5% slower than alltoall (and without the fused permute kernel,
+  which crashes with allgather). Allgather sends every token to every GPU, so it should lose more across nodes.
+- **MBS 2 costs 9%** vs MBS 4 (smaller GEMMs); memory 34 vs 50 GiB.
+- **The estimator is 40-90% optimistic for MoE** (2-13 GB low on memory). It leaves out: router imbalance, small
+  per-expert GEMMs, and the expert-weight DP sync cost (below). Ranking: right about EP8 last, wrong about EP4 > EP2.
+- Profiling cost: the step with Nsight recording (steps 40-45) is ~0.7 s slower; the 4-node scaling run without
+  Nsight took 4.69 s vs 4.79 s here.
+
+### Phase B: TP1 EP4 alltoall dropless, 1 to 16 nodes (jobs 29505474, 29505211-29505214; `RUNS=scale`)
+Same runs as Day 7 (strong: batch 256, weak: batch 64 x nodes). On 1 node MBS 4 ran out of memory (job 29505210, see
+below), so the 1-node point uses MBS 2 (29505474); everything else MBS 4. `scripts/plot_scaling.py day8_moe_vs_dense
+<Day 7 ids> <Day 8 ids>` -> `results/day8_moe_vs_dense.csv`, `plots/day8_moe_vs_dense.png`.
+
+| Nodes | MoE strong: step s | efficiency (est.) | MoE weak: step s | efficiency (est.) | Dense strong | Dense weak | MoE DP sync s |
+|---|---|---|---|---|---|---|---|
+| 1 | 15.57 (MBS 2) | 100% | 4.02 (MBS 2) | 100% | 100% | 100% | 0.03 |
+| 2 | 8.03 | 97% (96%) | 4.34 | 92% (94%) | 95% | 92% | 0.76 |
+| 4 | 4.69 | 83% (91%) | 4.69 | 86% (91%) | 89% | 91% | 1.11 |
+| 8 | 3.06 | 64% (81%) | 5.06 | 79% (90%) | 79% | 91% | 1.26 |
+| 16 | 2.28 | **43%** (67%) | 4.97 | **81%** (90%) | 64% | 91% | 1.35 |
+
+MoE DP sync = all-grads-sync + params-all-gather (slowest rank, last report, weak run). The 1-node MBS 2 baseline is
+~9% slower than MBS 4 would be, so the MoE efficiencies above are ~9% too high: corrected ~74% weak and ~39% strong at
+16 nodes. Peak memory 49.7 (1 node, MBS 2), 58.4, 51.6, 49.2, 47.1 GiB (2-16 nodes). 1-node throughput: MoE 8,416
+tokens/s/GPU (36% MFU) vs dense 2.7B 11,797 (64%).
+- **MoE scales worse than dense, and the cause is the DP sync of the expert weights,** not the token exchange (EP4
+  stays in each node) and not imbalance: forward-backward grows only 3.47 -> 3.76 s from 1 to 16 nodes (weak), while
+  the DP sync grows from 0.03 to 1.35 s (dense 2.7B: 0.38 s at 16 nodes).
+- **Why:** each GPU holds 2 experts x 24 layers = 1.61B expert parameters (+ 0.5B shared). Copies of one expert sit on
+  one GPU per node (the GPU with the same EP rank), so the expert gradients are reduced in 4 separate rings with one
+  GPU per node each. Nothing is combined over NVLink first: the 4 rings share the node's 2 IB ports, ~11 GB/s each
+  instead of ~44 GB/s for a dense ring. The ring factor (N-1)/N (0.5 at 2 nodes, 0.94 at 16) explains why it grows
+  to 8 nodes and then flattens; weak efficiency follows (79% at 8, 81% at 16).
+  Rough check: 1.61B x 6 B x 15/16 / 11 GB/s = 0.82 s + shared part 0.07 s = 0.9 s vs 1.35 s measured.
+- **Strong scaling at 16 nodes:** ~1.4 s fixed DP sync vs ~0.8 s compute per step: 43%.
+- **The estimator misses this** (0.25 s predicted at 4 nodes, 1.1 s measured): it gives expert bytes the dense ring
+  bandwidth. Fix: give expert-DP bytes the node's IB bandwidth divided by the number of expert-DP rings that share a
+  node (GPUs per node / TP, here 4).
+- What could help: overlapping the DP sync with backward (`--overlap-grad-reduce`/`--overlap-param-gather`, Day 11),
+  reducing gradients in bf16 instead of fp32 (`--grad-reduce-in-bf16`, half the gradient bytes), or fewer experts per
+  GPU. EP cannot grow inside a node beyond 4 GPUs.
+- Placement: the 16 nodes spanned 3 leaf switches (9 + 4 + 3); Day 7 showed crossing leaves costs <1% for large
+  messages.
+- 10.4 node-hours for all of Day 8 (sheet budget 22): first start failed 0.5, phase A 3.7, phase B 6.2 (incl. the
+  1-node out-of-memory run, 0.1).
+
 ## Profilers (checked 2026-12-02, job 29443821)
 - `module load nvhpc/26.1-gcc-13.4.0`: Nsight Systems 2025.6.1 (`nsys`), Nsight Compute 2025.4 (`ncu`). The `ncu` in the pytorch module is a broken stub.
 - Driver setting `RmProfilingAdminOnly: 0`, so GPU counters are open to normal users.
@@ -314,4 +390,7 @@ All data in `results/nccl_tests.csv`, plot in `plots/nccl_busbw_vs_size.png` (`s
 - The first 8-node run (job 29443272) reached only ~26 GB/s; the rerun on other nodes reached 43.5 (war story #3): node l50151 caps every ring at ~26 GB/s without any IB port errors (2-node check, job 29444703). Both runs are kept in the CSV but left out of the table and plot. Exclude it: `--exclude=l50060,l50151`.
 
 ## Open questions
+- MoE: does dropless routing catch up with capacity 1.0 once the router is balanced (longer run)? How much do
+  overlap and bf16 gradient reduce recover of MoE scaling (Day 11)? EP8 with allgather was not rerun.
+- Estimator: model expert-DP rings sharing a node's IB ports (Day 8); re-check MoE estimates after the fix.
 - Is the layout the same on every a100_80 node? Spot-check another node's `nvidia-smi topo -m` in the 2-node run.

@@ -51,6 +51,44 @@ Running log of things that broke and how they were fixed (symptom → cause → 
 - **Lesson:** dry-run the exact command on a small sample on a machine like the target (here: no GPU) before the full job;
   the login node has no GPU either, so it is a free test bed for CPU-only steps.
 
+## 5. MoE sweep: 6 of 8 runs died with "Stale file handle" (Triton cache on NFS) (2026-12-04)
+- **Symptom (job 29495075, 4 nodes):** only the first two MoE layouts ran. The other six stopped within a minute with
+  `OSError: [Errno 116] Stale file handle`, raised inside Triton's compiler while reading a cached kernel's metadata
+  in `~/.triton/cache`.
+- **Cause:** Transformer Engine's MoE token-sorting kernels are written in Triton, which compiles them on first use
+  and caches the result, by default in the home directory. On Levante home is on NFS. 16 processes on 4 nodes write
+  and read the same cache files at once; NFS does not keep such files consistent between nodes, so a file one node
+  had replaced was still seen by another under its old handle. Which runs hit it depends on timing.
+- **Fix:** `export TRITON_CACHE_DIR=/tmp/$USER-triton-$SLURM_JOB_ID` in `scripts/megatron_train.sbatch`: each node
+  compiles into its own local `/tmp` (a few MB, a few seconds). Only the six failed layouts were rerun (job 29495733),
+  all started cleanly.
+- **Cost:** ~1.3 node-hours, partly wasted (the two good runs were kept).
+- **Lesson:** anything that caches to `$HOME` (Triton, torch.compile/inductor, CUDA's JIT cache, HuggingFace) is a
+  shared-file-system race on a multi-node job. Point caches at node-local storage before scaling out.
+
+## (minor) MoE model stopped at start-up: biases (2026-12-04)
+- **Symptom (job 29493711):** all 8 MoE layouts failed at start-up. 7 with `bias_dropout_fusion is not supported in
+  TEGroupedMLP when add_bias_linear=True`, TP2 EP2 with `Bias in Moe is only supported when ETP==1`.
+- **Fix:** `--disable-bias-linear` for the MoE model (no biases in the linear layers, as in Mixtral; ~0.01% of the
+  parameters). 0.5 node-hours. **Lesson:** a new model type gets one short smoke run before a whole sweep job.
+
+## (minor) MoE allgather dispatcher: "num_out_tokens > 0, got 0" (2026-12-04)
+- **Symptom (job 29495733):** both allgather layouts stopped in the first steps with `AssertionError: moe_permute
+  (mask map) requires num_out_tokens > 0, got 0`.
+- **Cause:** early in training the router is so uneven that a GPU's experts sometimes get no tokens at all. Transformer
+  Engine's fused permute kernel (`--moe-permute-fusion`) does not accept an empty batch on the allgather path.
+- **Fix:** the fused permute only with the alltoall dispatcher (`set_layout` in `scripts/megatron_train.sbatch`).
+  Allgather EP4 then ran (job 29509562), 3.5% slower than alltoall.
+
+## (minor) MoE on 1 node: out of memory although the estimate said 57 GB (2026-12-05)
+- **Symptom (job 29505210):** both scaling runs on 1 node (EP4, MBS 4) ran out of memory on one GPU at 67 GiB allocated
+  + ~12 GiB reserved and outside PyTorch. The same layout used 50 GiB on 4 nodes.
+- **Cause:** on 1 node the expert weights have no data-parallel copy, so their optimizer state is not shared (~18
+  instead of ~9 bytes per expert parameter, +15 GB). On top, uneven routing in the first steps puts many more tokens on
+  some GPUs (dropless), and the estimator counts neither imbalance nor the reserved memory.
+- **Fix:** the 1-node point ran at MBS 2 (job 29505474, 49.7 GiB). MBS 2 is 9% slower (measured at 4 nodes), noted
+  with the scaling results. 0.1 node-hours.
+
 ## (minor) allreduce benchmark overflowed (2026-12-02)
 - **Symptom:** the benchmark summed `torch.ones` in place 60 times, so values grew as world_size^60. That is `inf` in fp32 from 8 GPUs up.
 - **Fix:** `ReduceOp.AVG` in the timed loop, so values stay 1.0 (kept in `scripts/allreduce.py`).

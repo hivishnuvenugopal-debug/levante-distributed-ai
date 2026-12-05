@@ -1,0 +1,10 @@
+job,layout,tp,ep,dp,dispatcher,mbs,capacity,gpus,status,step_s,tokens_per_s_per_gpu,tflops_per_gpu,mfu,peak_memory_gib,dp_sync_ms,token_exchange_share,loss_last,est_step_s,est_ep_comm_s,est_memory_gb
+29495733,tp1_ep4_alltoall_mbs4_1.0,1,4,16,alltoall,4,1.0,16,ok,3.755,8727,116.8,0.374,43.4,1109,0.125,7.087959,2.72,0.13,41
+29495733,tp1_ep2_alltoall_mbs4_dropless,1,2,16,alltoall,4,dropless,16,ok,4.343,7546,100.7,0.323,58.6,1156,0.177,7.300595,2.91,0.09,51
+29495075,tp1_ep4_alltoall_mbs4_dropless,1,4,16,alltoall,4,dropless,16,ok,4.789,6842,91.5,0.293,50.3,1111,0.215,7.211858,2.72,0.13,41
+29509562,tp1_ep4_allgather_mbs4_dropless,1,4,16,allgather,4,dropless,16,ok,4.96,6606,88.4,0.283,50.9,1108,0.187,7.236715,2.72,0.13,41
+29509562,tp1_ep4_alltoall_mbs2_dropless,1,4,16,alltoall,2,dropless,16,ok,5.21,6290,84.2,0.27,34.0,1110,0.206,7.230028,2.72,0.13,30
+29495075,tp2_ep2_alltoall_mbs4_dropless,2,2,8,alltoall,4,dropless,16,ok,5.514,5943,79.5,0.255,32.4,1108,0.139,7.219936,2.82,0.09,28
+29495733,tp1_ep8_alltoall_mbs4_dropless,1,8,16,alltoall,4,dropless,16,ok,6.994,4685,63.3,0.203,50.1,430,0.527,7.253613,4.34,1.88,37
+29495733,tp1_ep1_alltoall_mbs4_dropless,1,1,,alltoall,4,dropless,,out of memory,,,,,,,,,,,
+29495733,tp1_ep8_allgather_mbs4_dropless,1,8,,allgather,4,dropless,,no steps logged,,,,,,,,,,,

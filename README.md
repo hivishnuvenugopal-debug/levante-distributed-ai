@@ -5,8 +5,9 @@ Distributed GPU training and inference experiments on the DKRZ Levante GPU parti
 
 Done: environment, NCCL tests on 1-16 nodes, Megatron-LM in the NGC container (1-node GPT 1.3B),
 memory/communication estimator, real data (FineWeb-Edu, GPT-2 tokenizer) and a first 2-node training run
-with checkpoint save/resume, a 10-layout parallelism sweep of GPT 2.7B on 4 nodes, scaling from 1 to 16 nodes.
-Next: MoE, profiling, fault tolerance, multi-node inference.
+with checkpoint save/resume, a 10-layout parallelism sweep of GPT 2.7B on 4 nodes, scaling from 1 to 16 nodes,
+a Mixture-of-Experts model (expert-parallel sweep, scaling vs dense).
+Next: profiling, fault tolerance, multi-node inference.
 
 ## Layout
 
@@ -30,10 +31,12 @@ scripts/megatron_gpt.sbatch   1-node GPT 1.3B on random data, one run per TP siz
 scripts/estimate.py           Memory / communication / step-time estimate per parallel layout
 scripts/get_data.sh           FineWeb-Edu files, GPT-2 tokenizer, missing Python packages (once, login node)
 scripts/tokenize.sbatch       Tokenizes the corpus into Megatron's format on a CPU node
-scripts/megatron_train.sbatch Multi-node training on real data: mock / train / resume runs, or a parallelism sweep
+scripts/megatron_train.sbatch Multi-node training on real data: mock / train / resume runs, parallelism sweeps
+                              (dense and MoE), scaling runs; optional Nsight Systems kernel table per run
 scripts/plot_loss.py          Loss curve + checkpoint-resume check -> plots/day5_loss.png
-scripts/plot_scaling.py       Scaling runs (1-16 nodes) -> results/day7_scaling.csv, plots/day7_scaling.png
+scripts/plot_scaling.py       Scaling runs (1-16 nodes), dense and/or MoE -> results/<name>.csv, plots/<name>.png
 scripts/parse_sweep.py        Sweep logs -> results/day6_sweep.csv and a Markdown table
+scripts/parse_moe_sweep.py    MoE sweep logs + kernel tables -> results/day8_moe_sweep.csv (token-exchange share)
 results/topology/             Raw node topology output
 notes.md                      System facts, topology, open questions
 war_stories.md                Problems found and how they were fixed
@@ -119,5 +122,31 @@ Scaling of that layout from 1 to 16 nodes (`plots/day7_scaling.png`):
 - With the work per GPU fixed, 16 nodes keep 91% of the 1-node speed per GPU; the only loss is the gradient
   communication moving from NVLink to InfiniBand. With a fixed batch, that communication (not yet overlapped with
   compute) becomes a third of the step at 16 nodes. The estimator predicted every efficiency within 2 points.
+
+Mixture of Experts (GPT 1.3B shape, 8 experts, top-2, 7.0B parameters), 4 nodes, global batch 256 (all layouts in
+`results/day8_moe_sweep.csv`):
+
+| Layout | Time per step | Tokens/s per GPU | Token exchange share | Peak memory per GPU |
+|---|---|---|---|---|
+| EP4 (inside a node), alltoall, capacity 1.0 (drops tokens) | 3.75 s | 8,727 | 12% | 43.4 GiB |
+| EP2, alltoall | 4.34 s | 7,546 | 18% | 58.6 GiB |
+| EP4, alltoall | 4.79 s | 6,842 | 22% | 50.3 GiB |
+| EP4, allgather | 4.96 s | 6,606 | 19% | 50.9 GiB |
+| EP8 (across 2 nodes), alltoall | 6.99 s | 4,685 | 53% | 50.1 GiB |
+
+EP4 alltoall (dropless) from 1 to 16 nodes, vs dense GPT 2.7B (`plots/day8_moe_vs_dense.png`):
+
+| Nodes | MoE weak | Dense weak | MoE strong | Dense strong |
+|---|---|---|---|---|
+| 2 | 92% | 92% | 97% | 95% |
+| 4 | 86% | 91% | 83% | 89% |
+| 8 | 79% | 91% | 64% | 79% |
+| 16 | 81% | 91% | 43% | 64% |
+
+- Keep expert parallelism inside a node: across nodes, token exchange takes half the step.
+- MoE scales worse than dense because of the data-parallel sync of the expert weights: copies of an expert sit on
+  one GPU per node, so their gradients cross InfiniBand without being combined over NVLink first (1.35 s per step
+  at 16 nodes vs 0.38 s for dense 2.7B). The 1-node MoE point ran at micro-batch 2 (MBS 4 did not fit), which makes
+  the MoE efficiencies ~9% too high.
 
 Details in [war_stories.md](war_stories.md) and [notes.md](notes.md).

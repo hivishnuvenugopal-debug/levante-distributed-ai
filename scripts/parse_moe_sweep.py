@@ -20,7 +20,9 @@ Token-exchange ("all-to-all") share of the step, from the kernel table:
   for the slowest GPU (e.g. one with more tokens), so this is "time spent in token exchange".
 
 Plain Python 3.6 (no extra packages), so it runs with the login node's python3:
-    python3 scripts/parse_moe_sweep.py <jobid>
+    python3 scripts/parse_moe_sweep.py <jobid> [<jobid> ...]
+Several jobs can be given (e.g. a rerun of the layouts that failed): for a layout found in more
+than one job, the one that ran ("ok") wins, else the later job.
 """
 import csv
 import glob
@@ -31,8 +33,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import estimate                  # noqa: E402  (scripts/estimate.py, for the expected step time)
 
-job = sys.argv[1]
-LOG_DIR = "results/raw/megatron/" + job
+jobs = sys.argv[1:]
 CSV = "results/day8_moe_sweep.csv"
 WARMUP_STEPS = 20        # leave the first steps out of the averages (start-up, first kernels)
 PROFILED_STEPS = 5       # Megatron records steps 40-45 (PROFILE_ARGS in the job script)
@@ -136,12 +137,20 @@ def read_moe_log(path):
     return row
 
 
-rows = [read_moe_log(path) for path in sorted(glob.glob(LOG_DIR + "/moe_*.log"))]
+by_layout = {}
+for job in jobs:
+    for path in sorted(glob.glob("results/raw/megatron/%s/moe_*.log" % job)):
+        row = read_moe_log(path)
+        row["job"] = job
+        earlier = by_layout.get(row["layout"])
+        if earlier is None or row["status"] == "ok" or earlier["status"] != "ok":
+            by_layout[row["layout"]] = row
+rows = list(by_layout.values())
 if not rows:
-    sys.exit("no MoE sweep logs in " + LOG_DIR)
+    sys.exit("no MoE sweep logs in jobs " + " ".join(jobs))
 rows.sort(key=lambda r: -r.get("tokens_per_s_per_gpu", -1))    # fastest first, failed last
 
-columns = ["layout", "tp", "ep", "dp", "dispatcher", "mbs", "capacity", "gpus", "status", "step_s",
+columns = ["job", "layout", "tp", "ep", "dp", "dispatcher", "mbs", "capacity", "gpus", "status", "step_s",
            "tokens_per_s_per_gpu", "tflops_per_gpu", "mfu", "peak_memory_gib", "dp_sync_ms",
            "token_exchange_share", "loss_last", "est_step_s", "est_ep_comm_s", "est_memory_gb"]
 with open(CSV, "w", newline="") as f:
@@ -150,16 +159,16 @@ with open(CSV, "w", newline="") as f:
     writer.writerows(rows)
 print("wrote", CSV, "\n")
 
-print("| TP | EP | DP | dispatcher | capacity | step s | est. s | tokens/s/GPU | TFLOP/s/GPU | MFU "
+print("| TP | EP | DP | dispatcher | MBS | capacity | step s | est. s | tokens/s/GPU | TFLOP/s/GPU | MFU "
       "| token exchange | memory GiB (est. GB) | loss at 60 |")
-print("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
 for r in rows:
     if r["status"] != "ok":
-        print("| %d | %d | | %s | %s | %s | | | | | | | |" % (r["tp"], r["ep"], r["dispatcher"],
-                                                          r["capacity"], r["status"]))
+        print("| %d | %d | | %s | %d | %s | %s | | | | | | | |" % (
+            r["tp"], r["ep"], r["dispatcher"], r["mbs"], r["capacity"], r["status"]))
         continue
     share = "%.0f%%" % (100 * r["token_exchange_share"]) if r["token_exchange_share"] != "" else "-"
-    print("| %d | %d | %d | %s | %s | %.2f | %s | %d | %.0f | %.0f%% | %s | %.1f (%s) | %.2f |" % (
-        r["tp"], r["ep"], r["dp"], r["dispatcher"], r["capacity"], r["step_s"], r["est_step_s"],
+    print("| %d | %d | %d | %s | %d | %s | %.2f | %s | %d | %.0f | %.0f%% | %s | %.1f (%s) | %.2f |" % (
+        r["tp"], r["ep"], r["dp"], r["dispatcher"], r["mbs"], r["capacity"], r["step_s"], r["est_step_s"],
         r["tokens_per_s_per_gpu"], r["tflops_per_gpu"], 100 * r["mfu"], share,
         r["peak_memory_gib"], r["est_memory_gb"], r["loss_last"]))
