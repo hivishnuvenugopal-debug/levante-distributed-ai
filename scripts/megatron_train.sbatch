@@ -16,6 +16,10 @@
 #       --exclude=l50060,l50151 scripts/megatron_train.sbatch                      # Day 9 (traces)
 #   RUNS=variants GBS=256 PROFILE=all MODEL=gpt2.7b sbatch -N4 -t 00:40:00 \
 #       --exclude=l50060,l50151 scripts/megatron_train.sbatch                      # Day 11 (overlap)
+#   RUNS=ckpt OVERLAP=1 MODEL=gpt2.7b GBS=128 sbatch -N2 -t 00:45:00 \
+#       --exclude=l50060,l50151 scripts/megatron_train.sbatch                      # Day 12 (checkpoints)
+#   RUNS=fault OVERLAP=1 MODEL=gpt2.7b GBS=128 ITERS=150 CKPT_EVERY=25 sbatch -N2 -t 00:40:00 --requeue \
+#       --open-mode=append --exclude=l50060,l50151 scripts/megatron_train.sbatch   # Day 12 (fault)
 #
 # One job runs several trainings one after another (RUNS), so the container is unpacked and the
 # job waits in the queue only once:
@@ -32,6 +36,12 @@
 #           (expert parallel size, token dispatcher, capacity; Day 8). scripts/parse_moe_sweep.py.
 #   variants   the "scale" layout at GBS once per entry of VARIANTS: the same training with different
 #           communication settings, before/after an optimization (Day 11). scripts/parse_variants.py.
+#   ckpt    checkpoint cost (Day 12): CKPT_ITERS steps once per entry of CKPT_VARIANTS (no saving,
+#           synchronous saving, asynchronous saving every CKPT_EVERY steps). scripts/parse_ckpt.py.
+#   fault   fault injection with automatic resume (Day 12): trains ITERS steps with async checkpoints
+#           every CKPT_EVERY steps; at step FAULT_AT of the first attempt, all training processes of
+#           the last node are killed; the job then requeues itself and resumes from the latest
+#           checkpoint. Submit with --requeue --open-mode=append. scripts/parse_ckpt.py.
 # PROFILE=1 records 5 steps of rank 0 of every run with Nsight Systems and saves a table of GPU
 # kernel times next to the log (used for the all-to-all share of the MoE runs).
 # PROFILE=all records the same 5 steps on every rank, one report per rank (Day 9).
@@ -93,6 +103,15 @@ MOE_CONFIGS=${MOE_CONFIGS:-"1,4,alltoall,4,dropless 1,4,allgather,4,dropless 1,2
 # Entries of "variants" (Day 11), names explained at variant_args below. "base" first: the run
 # without the change, on the same nodes, to compare with.
 VARIANTS=${VARIANTS:-"base overlap overlap_bf16"}
+# Day 11 result: overlap the data-parallel sync with compute (1.09-1.49x faster). Off by default so
+# that the commands of Days 5-11 still mean what they meant; Day 12 on sets OVERLAP=1.
+OVERLAP=${OVERLAP:-0}
+# Checkpoint runs (Day 12):
+CKPT_VARIANTS=${CKPT_VARIANTS:-"none sync async"}   # entries of "ckpt", explained at that mode below
+CKPT_EVERY=${CKPT_EVERY:-20}          # save a checkpoint every this many steps ("ckpt" and "fault")
+CKPT_ITERS=${CKPT_ITERS:-100}         # steps per "ckpt" run (5 saves at the default CKPT_EVERY)
+FAULT_AT=${FAULT_AT:-65}              # "fault": kill the last node's training processes at this step
+FAULT_RESTARTS=${FAULT_RESTARTS:-2}   # "fault": requeue at most this many times (no endless loop)
 PROFILE=${PROFILE:-0}                 # 1: Nsight Systems on rank 0, steps 40-45 of every run;
                                       # all: on every rank
 METRICS=${METRICS:-0}                 # 1: + GPU metrics and InfiniBand counters (with PROFILE)
@@ -189,6 +208,8 @@ TRAIN_ARGS=(
   --bf16                                # A100 has fast bfloat16 math
   --use-distributed-optimizer           # split optimizer state across the data-parallel copies
 )
+# Overlap the data-parallel sync with the backward and forward passes (Day 11, war story #6).
+[ "$OVERLAP" = 1 ] && TRAIN_ARGS+=(--overlap-grad-reduce --overlap-param-gather)
 
 # set_layout <tp> <pp> <mbs> <recompute> [<ep> <dispatcher> <capacity>]: fill LAYOUT_ARGS, the
 # parallel settings of one run. The last three are used only for MoE models.
@@ -328,7 +349,8 @@ run_megatron() {
       "${MODEL_ARGS[@]}" "${TRAIN_ARGS[@]}" --global-batch-size "$GBS" \
       "${LAYOUT_ARGS[@]}" "${LOG_ARGS[@]}" "${PROFILE_ARGS[@]}" "$@" \
     > "$out/$name.log" 2>&1
-  echo "exit code $? ($(date +%T))"
+  local rc=$?                         # exit code of the training (0 = all ranks finished)
+  echo "exit code $rc ($(date +%T))"
   # Kernel table of rank 0's recording: total GPU time per kernel name (NCCL kernels included), as
   # CSV. Runs on this (first) node inside the container, which has nsys; needs no GPU.
   if [ -f "${NSYS_OUT}_rank0.nsys-rep" ]; then
@@ -341,6 +363,7 @@ run_megatron() {
   grep 'elapsed time per iteration' "$out/$name.log" | tail -1
   grep 'max allocated' "$out/$name.log" | tail -1     # later reports include later peaks
   grep -E 'save-checkpoint|load-checkpoint' "$out/$name.log" | grep -v '^ *$' | head -4
+  return $rc
 }
 
 for run in $RUNS; do
@@ -390,6 +413,82 @@ for run in $RUNS; do
         run_megatron "var_${variant}_gbs${GBS}" "${REAL_DATA_ARGS[@]}" "${VARIANT_ARGS[@]}" \
           --train-iters "$SWEEP_ITERS" --eval-iters 0 --eval-interval 100000
       done ;;
+    ckpt)
+      # What does saving a checkpoint cost? The same 100 steps three times, real data, a log line
+      # per step (--log-interval 1) so that the steps around each save can be timed:
+      #   none   no saving: the step time to compare with
+      #   sync   Megatron's default: every rank writes its share of the checkpoint (torch_dist
+      #          format, fully parallel) and training waits until the files are written
+      #          (Day 5: 15-26 s per save for GPT 1.3B)
+      #   async  --async-save: each rank only copies its share from GPU to CPU memory, then
+      #          training goes on while a separate process writes the files; the checkpoint
+      #          becomes valid (latest_checkpointed_iteration.txt) when the write has finished, at a
+      #          later step. --use-persistent-ckpt-worker keeps that process alive between saves
+      #          (Megatron refuses async saving without it). Uses nvidia_resiliency_ext (0.7.0 in
+      #          the container).
+      set_layout "$TP" "$PP" "$MBS" "$RECOMPUTE" "$EP" "$DISPATCHER" "$CAPACITY"
+      for variant in $CKPT_VARIANTS; do
+        dir="$CKPT_DIR/ckpt_$variant"
+        case $variant in
+          none)  CKPT_ARGS=() ;;
+          sync)  CKPT_ARGS=(--save "$dir" --save-interval "$CKPT_EVERY") ;;
+          async) CKPT_ARGS=(--save "$dir" --save-interval "$CKPT_EVERY"
+                            --async-save --use-persistent-ckpt-worker) ;;
+          *) echo "unknown checkpoint variant $variant"; continue ;;
+        esac
+        run_megatron "ckpt_${variant}" "${REAL_DATA_ARGS[@]}" "${CKPT_ARGS[@]}" \
+          --train-iters "$CKPT_ITERS" --eval-iters 0 --eval-interval 100000 --log-interval 1
+        # Size of each saved checkpoint and the last valid one, then delete them (~37 GB each
+        # for GPT 2.7B; only the timings are kept).
+        if [ -d "$dir" ]; then
+          du -sh "$dir"/iter_* | tee "$out/ckpt_${variant}_sizes.txt"
+          echo "latest: $(cat "$dir/latest_checkpointed_iteration.txt")" | tee -a "$out/ckpt_${variant}_sizes.txt"
+          rm -rf "$dir"
+        fi
+      done ;;
+    fault)
+      # Fault injection with automatic resume. The same command serves every attempt: --save and
+      # --load point to the same folder; Megatron loads the latest valid checkpoint there, or starts
+      # from scratch when there is none (first attempt). Times go to fault_events.txt.
+      set_layout "$TP" "$PP" "$MBS" "$RECOMPUTE" "$EP" "$DISPATCHER" "$CAPACITY"
+      attempt=${SLURM_RESTART_COUNT:-0}             # 0 on the first run, 1 after one requeue, ...
+      events="$out/fault_events.txt"
+      echo "attempt $attempt start $(date '+%F %T.%N') nodes $SLURM_JOB_NODELIST" >> "$events"
+      if [ "$attempt" -eq 0 ]; then
+        # The "fault": a background watcher waits until the training log shows step FAULT_AT,
+        # then kills (SIGKILL, no chance to clean up) every training process on the job's last
+        # node, as if that node had crashed. srun --overlap runs this small step next to the
+        # training step. Slurm (KillOnBadExit=1 on Levante) then ends the whole training step,
+        # so the ranks on the other node do not hang in NCCL waiting for the dead ones.
+        victim=$(scontrol show hostnames "$SLURM_JOB_NODELIST" | tail -1)
+        (
+          until grep -q "iteration \+${FAULT_AT}/" "$out/fault_try0.log" 2>/dev/null; do sleep 1; done
+          echo "kill $(date '+%F %T.%N') at step $FAULT_AT on $victim" >> "$events"
+          srun --overlap --nodes=1 --ntasks=1 --nodelist="$victim" --cpus-per-task=1 \
+            pkill -9 -f pretrain_gpt.py
+        ) &
+      fi
+      run_megatron "fault_try$attempt" "${REAL_DATA_ARGS[@]}" --train-iters "$ITERS" \
+        --save "$CKPT_DIR" --load "$CKPT_DIR" --save-interval "$CKPT_EVERY" \
+        --async-save --use-persistent-ckpt-worker \
+        --eval-iters 0 --eval-interval 100000 --log-interval 1
+      rc=$?
+      echo "attempt $attempt end $(date '+%F %T.%N') exit $rc" >> "$events"
+      if [ "$rc" -ne 0 ] && [ "$attempt" -lt "$FAULT_RESTARTS" ]; then
+        # Automatic resume: put this job back into the queue. Slurm ends this attempt at once
+        # (seen in scripts/experiments/requeue_check.sbatch), so free the nodes' memory first
+        # (the unpacked container in /tmp) instead of relying on the exit trap.
+        container_cleanup
+        echo "requeue $(date '+%F %T.%N')" >> "$events"
+        # A requeued job is held for 10 minutes (Reason=BeginTime) before it may start again
+        # (scripts/experiments/requeue_check.sbatch, job 29525605). Its owner may lift that hold
+        # with "scontrol update ... StartTime=now"; try it right after the requeue, before Slurm
+        # stops this attempt (if it comes too late, the job simply waits the 10 minutes).
+        scontrol requeue "$SLURM_JOB_ID" && scontrol update JobId="$SLURM_JOB_ID" StartTime=now \
+          && echo "hold lifted $(date '+%F %T.%N')" >> "$events"
+        sleep 120                                   # Slurm stops the job during this wait
+      fi
+      du -sh "$CKPT_DIR"/iter_* 2>/dev/null ;;
     moe_sweep)
       for config in $MOE_CONFIGS; do
         IFS=, read -r tp ep dispatcher mbs capacity <<< "$config"   # "1,4,alltoall,4,dropless"

@@ -86,6 +86,24 @@ Running log of things that broke and how they were fixed (symptom → cause → 
   breakdown with a "hidden" column finds this in minutes; step times and bandwidth tests cannot. Overlap matters
   most where communication matters most: few micro-batches per GPU (strong scaling) and big syncs (MoE experts).
 
+## 7. Automatic resume worked, then waited 10 minutes for nothing: Slurm's requeue hold (2026-12-06)
+- **Symptom:** the fault-injection run (job 29525979) did everything right: one node's ranks killed at step 65,
+  Slurm ended the training step 6.7 s later, the job requeued itself 2.4 s after that, and the second attempt resumed
+  exactly from the step-50 checkpoint. But between the requeue (11:13:42) and the second start (11:24:29) nothing
+  happened: 645 s of the 825 s lost to the failure.
+- **Cause:** Slurm holds a requeued job before it may start again (`Reason=BeginTime`, `EligibleTime` = requeue +
+  10 min; seen first in the CPU test job 29525605). Not a Levante limit on resources: the 2 nodes were free (queue wait
+  after the hold: 2 s).
+- **Tried:** the owner may lift the hold (`scontrol update JobId=<id> StartTime=now`; `BeginTime=now` is refused): the
+  test job restarted 5 s later. The fault job ran it right after `scontrol requeue`, but Slurm stops the attempt
+  within a second of the requeue, before the next command, so the hold stayed (no "hold lifted" in
+  `fault_events.txt`).
+- **What it means:** with the hold, a failure costs ~13 min instead of ~3; for a job that fails every hour, goodput is
+  capped near 76% whatever the checkpoint interval (`scripts/goodput.py`).
+- **Ways around it (not yet tested):** restart inside the same allocation (a retry loop around `srun` in the job script,
+  optionally with a spare node), or let a process outside the job (login node) lift the hold.
+  **Lesson:** measure each part of a recovery; the slowest part was a scheduler default, not the GPUs or the filesystem.
+
 ## (minor) MoE model stopped at start-up: biases (2026-12-04)
 - **Symptom (job 29493711):** all 8 MoE layouts failed at start-up. 7 with `bias_dropout_fusion is not supported in
   TEGroupedMLP when add_bias_linear=True`, TP2 EP2 with `Bias in Moe is only supported when ETP==1`.

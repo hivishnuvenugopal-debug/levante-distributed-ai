@@ -596,6 +596,70 @@ Before/after timelines of one step (rank 0): `plots/day11_timeline_dense.png`, `
   loss drifts the same way. Run-to-run noise of MoE, not an error.
 - From now on all runs should use the overlap flags (Day 12 onward).
 
+## Resiliency: checkpoint cost, a node failure, goodput (Day 12, 2026-12-06)
+Setup: GPT 2.7B, 2 nodes, TP1 DP8, GBS 128, overlap on (`OVERLAP=1`), real data. Checkpoint format `torch_dist`, every
+rank writes its share to /scratch. One checkpoint = 35 GB (14 B per parameter: bf16 weights, fp32 master weights,
+Adam m and v). Parsers: `scripts/parse_ckpt.py ckpt|fault <job>`, `scripts/goodput.py`. 1.1 node-hours.
+
+### Checkpoint cost per save (job 29525668, `RUNS=ckpt`: 100 steps each, a save every 20 steps)
+Megatron's "elapsed time per iteration" leaves the save out, so the cost is taken from the time stamps of the step
+lines (`--log-interval 1`): the gap between step N and N+1 after a save at step N.
+
+| Saving | training waits per save | background write | step during the write | extra wall per save | loss at 100 |
+|---|---|---|---|---|---|
+| none | - | - | 2.88 s (normal step) | - | 6.765 |
+| sync (default) | 26.5 s (33.4, 28.4, 22.3, 21.5, 18.9) | - | - | 26.4 s | 6.773 |
+| async | **1.3 s** (0.9-1.8) | 32 s | 2.87 s (not slowed) | 2.3 s | 6.757 |
+
+- **Async saving: 20x less stall.** `--async-save --use-persistent-ckpt-worker` (needs `nvidia_resiliency_ext`, 0.7.0
+  in the container): each rank copies its shard to CPU memory (~1 s), training goes on, a separate process writes the
+  files; the checkpoint counts (`latest_checkpointed_iteration.txt`) only when the write has finished, ~32 s later.
+  The write does not slow the steps (CPU and PCIe are idle enough). The final save at the end of training is waited for.
+- Sync saves get faster during the run (33 -> 19 s; Day 5: 26 -> 15 s): first writes to new /scratch files are slower.
+  At ~1.1-1.8 GB/s for 8 writers, the filesystem, not the GPUs, sets the sync cost.
+
+### One node failure with automatic resume (job 29525979, `RUNS=fault`, submitted with `--requeue`)
+150 steps, async save every 25 steps. At step 65 a watcher killed every training process on the second node
+(`pkill -9`, like a node crash). Slurm (`KillOnBadExit=1`) ended the whole step, the job requeued itself
+(`scontrol requeue`), and the second attempt (`SLURM_RESTART_COUNT=1`) loaded the latest checkpoint and finished.
+
+| Part of the lost time | seconds |
+|---|---|
+| detection: kill -> Slurm ended the training step (other node did not hang) | 6.7 |
+| requeue: the job script requeues itself | 2.4 |
+| **Slurm's requeue hold** (Reason=BeginTime) | **645** |
+| queue wait for 2 nodes | 2 |
+| start-up: container unpack 16 s, Megatron init ~70 s, checkpoint load 39 s (0.9 GB/s), first step 3 s | 129 |
+| redo steps 52-65 (lost since the step-50 checkpoint) | 40 |
+| **total** | **825 (13.7 min)** |
+
+- **Unattended and exact:** resumed from step 50 (the save at 50 had finished 12 s before the kill), the 15 steps that
+  both attempts ran agree within 0.00005 in loss, and the run reached step 150 with exit code 0.
+- **The requeue hold dominates (78%).** Slurm holds a requeued job 10 minutes before it may start
+  (`scripts/experiments/requeue_check.sbatch`, job 29525605). Its owner can lift it (`scontrol update JobId=<id>
+  StartTime=now`, tested: restart 5 s later), but not from inside the job: Slurm stops the attempt before the next
+  command runs. Without the hold and the queue, a failure costs 138 s + the redone steps. (War story #7.)
+- Goodput of this short run: 32% (62% without the hold); most of it is the fixed start-up and hold over only 150 steps.
+
+### Goodput vs checkpoint interval (`scripts/goodput.py`)
+Model: a save every I steps (t = 2.88 s per step), stall s per save, restart cost R, a failure every M hours on
+average: goodput = (I t / (I t + s)) x (1 - (R + (I t + s)/2) / M); best interval I t = sqrt(2 s M) (Young/Daly).
+
+| Restart cost R | M | best sync: interval, goodput | best async: interval, goodput |
+|---|---|---|---|
+| 785 s (with the requeue hold) | 24 h | 735 steps, 96.6% | 164 steps, 98.5% |
+| | 6 h | 363 steps, 91.6% | 82 steps, 95.3% |
+| | 1 h | 143 steps, 67.8% | 33 steps, 75.8% |
+| 138 s (hold lifted, nodes free) | 24 h | 735 steps, 97.4% | 164 steps, 99.3% |
+| | 6 h | 363 steps, 94.5% | 82 steps, 98.3% |
+| | 1 h | 143 steps, 84.6% | 33 steps, 93.6% |
+
+- **Async saving lets you save 4-5x more often** for the same stall, so less work is redone after a failure: +4-8
+  points of goodput when failures are frequent.
+- **The restart cost sets the ceiling.** With the 10 min hold, a job that fails every hour cannot exceed ~76% whatever
+  the interval; a fast restart (no hold, in-allocation retry, spare nodes) matters more than the save method then.
+- M is a scenario: a job on N nodes fails N times as often as one node; large runs see failures every few hours.
+
 ## Profilers (checked 2026-12-02, job 29443821)
 - `module load nvhpc/26.1-gcc-13.4.0`: Nsight Systems 2025.6.1 (`nsys`), Nsight Compute 2025.4 (`ncu`). The `ncu` in the pytorch module is a broken stub.
 - Driver setting `RmProfilingAdminOnly: 0`, so GPU counters are open to normal users.
@@ -624,4 +688,7 @@ All data in `results/nccl_tests.csv`, plot in `plots/nccl_busbw_vs_size.png` (`s
   Megatron's EP communication overlap or a shared-expert overlap could hide it.
 - MoE: does dropless routing catch up with capacity 1.0 once the router is balanced (longer run)? EP8 with allgather
   was not rerun. (Overlap answered on Day 11: MoE strong scaling at 8 nodes 62% -> 93%; 16 nodes not measured.)
+- Resiliency: restart inside the same allocation (a retry loop in the job script, or spare nodes) instead of requeue
+  would avoid the 10 min hold; measure it. Does the checkpoint load (39 s, 0.9 GB/s) get faster with more nodes reading
+  in parallel?
 - Is the layout the same on every a100_80 node? Spot-check another node's `nvidia-smi topo -m` in the 2-node run.

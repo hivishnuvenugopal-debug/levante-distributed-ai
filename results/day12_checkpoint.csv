@@ -1,0 +1,4 @@
+job,variant,saves,size_gb,normal_step_s,blocking_s_mean,stall_s_mean,background_write_s_mean,step_s_during_write,wall_steps_10_100_s,loss_last,extra_wall_per_save_s
+29525668,none,0,,2.875,0,0,,,258.3,6.764693,
+29525668,sync,5,35,2.866,24.91,26.48,,,363.8,6.772793,26.4
+29525668,async,5,35,2.871,0.99,1.29,32.1,2.87,267.4,6.756646,2.3

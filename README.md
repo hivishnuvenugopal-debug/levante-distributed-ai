@@ -9,8 +9,8 @@ with checkpoint save/resume, a 10-layout parallelism sweep of GPT 2.7B on 4 node
 a Mixture-of-Experts model (expert-parallel sweep, scaling vs dense), Nsight Systems traces on every rank with GPU and
 InfiniBand counters, a map of NCCL communicators to transports, and a breakdown of each step into compute and
 exposed communication from the traces, and one optimization: overlapping the data-parallel sync with compute
-(1.09-1.49x faster steps).
-Next: fault tolerance, multi-node inference.
+(1.09-1.49x faster steps), checkpoint cost (sync vs async), a node failure with automatic resume, and goodput.
+Next: multi-node inference.
 
 ## Layout
 
@@ -46,6 +46,8 @@ scripts/time_breakdown.py     SQLite traces -> compute / exposed communication /
                               (results/day10_breakdown.csv, plots/day10_time_breakdown.png)
 scripts/parse_variants.py     Before/after runs (RUNS=variants) -> results/day11_overlap.csv
 scripts/plot_timeline.py      One training step of one GPU, before vs after -> plots/day11_timeline_*.png
+scripts/parse_ckpt.py         Checkpoint cost per save, lost time of a failure -> results/day12_*.csv
+scripts/goodput.py            Goodput vs checkpoint interval, from the measured costs
 results/topology/             Raw node topology output
 notes.md                      System facts, topology, open questions
 war_stories.md                Problems found and how they were fixed
@@ -200,5 +202,15 @@ batch 256, same nodes before and after (`plots/day11_timeline_dense.png`, `plots
 - The sync now runs during the backward and forward passes; for GPT 2.7B only 0.08 s of 0.44 s stays exposed.
 - The gain grows with nodes (fewer micro-batches per GPU leave a longer window to hide the sync in), and is largest
   for MoE, whose expert-weight sync was the main scaling problem (Day 8). Sending gradients in bf16 adds 1-5%.
+
+Resiliency, GPT 2.7B on 2 nodes, 35 GB checkpoints:
+
+| | Result |
+|---|---|
+| Synchronous save | training stops 26.5 s per save |
+| Asynchronous save (`--async-save`) | training stops 1.3 s per save; the write (32 s) runs in the background |
+| Node failure at step 65 | job requeued itself, resumed from the step-50 checkpoint, same losses; 13.7 min lost |
+| Of that | 10.75 min Slurm's requeue hold, 2.1 min start-up and checkpoint load, 40 s redone steps |
+| Goodput, failure every 6 h | 95.3% with async saves every 82 steps (91.6% at best with sync) |
 
 Details in [war_stories.md](war_stories.md) and [notes.md](notes.md).
