@@ -14,6 +14,8 @@
 #       --exclude=l50060,l50151 scripts/megatron_train.sbatch                      # Day 8 (MoE, 4 nodes)
 #   RUNS=scale SCALE_GBS=64 PROFILE=all METRICS=1 NCCL_LOG=1 MODEL=gpt2.7b sbatch -N1 -t 00:30:00 \
 #       --exclude=l50060,l50151 scripts/megatron_train.sbatch                      # Day 9 (traces)
+#   RUNS=variants GBS=256 PROFILE=all MODEL=gpt2.7b sbatch -N4 -t 00:40:00 \
+#       --exclude=l50060,l50151 scripts/megatron_train.sbatch                      # Day 11 (overlap)
 #
 # One job runs several trainings one after another (RUNS), so the container is unpacked and the
 # job waits in the queue only once:
@@ -28,6 +30,8 @@
 #           Submitted once per node count; scripts/plot_scaling.py makes the scaling plot.
 #   moe_sweep  like sweep, for a Mixture-of-Experts model: one speed run per entry of MOE_CONFIGS
 #           (expert parallel size, token dispatcher, capacity; Day 8). scripts/parse_moe_sweep.py.
+#   variants   the "scale" layout at GBS once per entry of VARIANTS: the same training with different
+#           communication settings, before/after an optimization (Day 11). scripts/parse_variants.py.
 # PROFILE=1 records 5 steps of rank 0 of every run with Nsight Systems and saves a table of GPU
 # kernel times next to the log (used for the all-to-all share of the MoE runs).
 # PROFILE=all records the same 5 steps on every rank, one report per rank (Day 9).
@@ -86,6 +90,9 @@ SWEEP_DATA=${SWEEP_DATA:-real}        # real or mock data for the sweep
 MOE_CONFIGS=${MOE_CONFIGS:-"1,4,alltoall,4,dropless 1,4,allgather,4,dropless 1,2,alltoall,4,dropless
                             1,1,alltoall,4,dropless 1,8,alltoall,4,dropless 1,8,allgather,4,dropless
                             2,2,alltoall,4,dropless 1,4,alltoall,4,1.0"}
+# Entries of "variants" (Day 11), names explained at variant_args below. "base" first: the run
+# without the change, on the same nodes, to compare with.
+VARIANTS=${VARIANTS:-"base overlap overlap_bf16"}
 PROFILE=${PROFILE:-0}                 # 1: Nsight Systems on rank 0, steps 40-45 of every run;
                                       # all: on every rank
 METRICS=${METRICS:-0}                 # 1: + GPU metrics and InfiniBand counters (with PROFILE)
@@ -256,6 +263,28 @@ fi
   scripts/show_placement.sh           # one line per node: its leaf switch
 } | tee "$out/placement.txt"
 
+# variant_args <name>: fill VARIANT_ARGS, the extra Megatron flags of one "variants" entry.
+# Day 10 found that no communication overlapped compute: the data-parallel sync (gradient
+# reduce-scatter + weight all-gather of the distributed optimizer) ran after the backward pass while
+# the GPU waited (0.46 s of 3.26 s per step for GPT 2.7B on 4 nodes, 1.25 of 5.06 s for the MoE).
+#   base          Megatron defaults: no overlap
+#   overlap       --overlap-grad-reduce: gradients are grouped into buckets; as soon as the backward
+#                 pass of the LAST micro-batch has finished a bucket, its reduce-scatter starts,
+#                 while the backward pass goes on with earlier layers.
+#                 --overlap-param-gather: the all-gather of the updated weights is not done after
+#                 the optimizer but bucket by bucket during the next forward pass, just before
+#                 each layer needs its weights. (Needs the distributed optimizer, which we use.)
+#   overlap_bf16  as overlap, and --grad-reduce-in-bf16: gradients are sent in bf16 instead of fp32,
+#                 half the bytes on the wire (slightly less precise sums).
+variant_args() {
+  case $1 in
+    base)         VARIANT_ARGS=() ;;
+    overlap)      VARIANT_ARGS=(--overlap-grad-reduce --overlap-param-gather) ;;
+    overlap_bf16) VARIANT_ARGS=(--overlap-grad-reduce --overlap-param-gather --grad-reduce-in-bf16) ;;
+    *) echo "unknown variant $1"; return 1 ;;
+  esac
+}
+
 # run_megatron <name> <arguments...>: one training run on all GPUs of the job.
 run_megatron() {
   local name=$1; shift
@@ -349,6 +378,16 @@ for run in $RUNS; do
       set_layout "$TP" "$PP" "$MBS" "$RECOMPUTE" "$EP" "$DISPATCHER" "$CAPACITY"
       for GBS in $SCALE_GBS; do
         run_megatron "scale_gbs${GBS}" "${REAL_DATA_ARGS[@]}" \
+          --train-iters "$SWEEP_ITERS" --eval-iters 0 --eval-interval 100000
+      done ;;
+    variants)
+      # Same layout as "scale" (TP, PP, MBS, and EP/DISPATCHER for MoE) and the same batch every
+      # time; only the communication settings change. Speed only, real data. A variant that fails
+      # (for example a flag Megatron refuses) fails alone; the loop goes on.
+      set_layout "$TP" "$PP" "$MBS" "$RECOMPUTE" "$EP" "$DISPATCHER" "$CAPACITY"
+      for variant in $VARIANTS; do
+        variant_args "$variant" || continue
+        run_megatron "var_${variant}_gbs${GBS}" "${REAL_DATA_ARGS[@]}" "${VARIANT_ARGS[@]}" \
           --train-iters "$SWEEP_ITERS" --eval-iters 0 --eval-interval 100000
       done ;;
     moe_sweep)

@@ -8,8 +8,9 @@ memory/communication estimator, real data (FineWeb-Edu, GPT-2 tokenizer) and a f
 with checkpoint save/resume, a 10-layout parallelism sweep of GPT 2.7B on 4 nodes, scaling from 1 to 16 nodes,
 a Mixture-of-Experts model (expert-parallel sweep, scaling vs dense), Nsight Systems traces on every rank with GPU and
 InfiniBand counters, a map of NCCL communicators to transports, and a breakdown of each step into compute and
-exposed communication from the traces.
-Next: one optimization (overlap of the gradient sync), fault tolerance, multi-node inference.
+exposed communication from the traces, and one optimization: overlapping the data-parallel sync with compute
+(1.09-1.49x faster steps).
+Next: fault tolerance, multi-node inference.
 
 ## Layout
 
@@ -43,6 +44,8 @@ scripts/parse_nccl_comms.py   NCCL start-up logs -> which communicator uses NVLi
 scripts/export_sqlite.sh      Nsight Systems recordings -> SQLite, with the container's nsys (login node)
 scripts/time_breakdown.py     SQLite traces -> compute / exposed communication / idle per step
                               (results/day10_breakdown.csv, plots/day10_time_breakdown.png)
+scripts/parse_variants.py     Before/after runs (RUNS=variants) -> results/day11_overlap.csv
+scripts/plot_timeline.py      One training step of one GPU, before vs after -> plots/day11_timeline_*.png
 results/topology/             Raw node topology output
 notes.md                      System facts, topology, open questions
 war_stories.md                Problems found and how they were fixed
@@ -183,5 +186,19 @@ at the same time), `plots/day10_time_breakdown.png`:
 - No communication overlaps compute: all of it adds to the step (Megatron's gradient-sync overlap was off).
 - Groups with one GPU per node: the rings without GPUDirect RDMA (GPU0, GPU3) take ~15% longer for the expert-weight
   sync (0.15-0.2 s per MoE step).
+
+Optimization: overlap the data-parallel sync with compute (`--overlap-grad-reduce --overlap-param-gather`), global
+batch 256, same nodes before and after (`plots/day11_timeline_dense.png`, `plots/day11_timeline_moe.png`):
+
+| Model | Nodes | Step before | Step after | Speed-up | Scaling efficiency vs 1 node |
+|---|---|---|---|---|---|
+| GPT 2.7B | 4 | 3.13 s | 2.87 s | 1.09x | 89% -> 97% |
+| GPT 2.7B | 8 | 1.77 s | 1.49 s | 1.19x | 79% -> 93% |
+| MoE 8x1.3B, EP4 | 4 | 4.78 s | 3.96 s | 1.21x | 81% -> 98% |
+| MoE 8x1.3B, EP4 | 8 | 3.12 s | 2.10 s | 1.49x | 62% -> 93% |
+
+- The sync now runs during the backward and forward passes; for GPT 2.7B only 0.08 s of 0.44 s stays exposed.
+- The gain grows with nodes (fewer micro-batches per GPU leave a longer window to hide the sync in), and is largest
+  for MoE, whose expert-weight sync was the main scaling problem (Day 8). Sending gradients in bf16 adds 1-5%.
 
 Details in [war_stories.md](war_stories.md) and [notes.md](notes.md).

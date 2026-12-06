@@ -13,6 +13,7 @@ shows how far off they are for the runs we have measured.
 
     python3 scripts/estimate.py           # calibration + both shortlists
     python3 scripts/estimate.py --all     # every config that fits, not only the shortlist
+    python3 scripts/estimate.py --overlap # Day 11: step time with the DP sync overlapped
 
 Plain Python 3.6 (runs on the login node without any module).
 Formulas: Korthikanti et al. 2022 "Reducing Activation Recomputation in Large Transformer Models"
@@ -241,6 +242,44 @@ def estimate(m, nodes, tp, pp, ep, mbs, recompute, global_batch):
     return c
 
 
+def overlapped(c):
+    """Step time if the DP sync overlaps compute (Megatron --overlap-grad-reduce and
+    --overlap-param-gather, Day 11). Returns (hidden seconds, step seconds).
+
+    The gradient reduce-scatter can only start once the LAST micro-batch's backward pass has
+    produced a bucket's gradients (earlier micro-batches only add into the same gradients), and
+    the weight all-gather has to finish before the FIRST micro-batch's forward pass needs each
+    layer. So the window is one micro-batch's backward (2/3 of its compute) plus one micro-batch's
+    forward (1/3): compute / micro-batches. At most that much of the DP sync can hide; fewer
+    micro-batches per step (more GPUs at the same global batch) means a larger window.
+    Not modelled: NCCL kernels take GPU cores while they run, so overlapped compute gets slower."""
+    if "DP" not in c["comm"]:
+        return 0.0, c["step_s"]
+    window = c["compute_s"] / c["micro_batches"]
+    hidden = min(c["comm"]["DP"][2], window)
+    return hidden, c["step_s"] - hidden
+
+
+def print_overlap():
+    """Day 11: estimated step time without and with overlap, GBS 256, at 4 and 8 nodes."""
+    m27 = gpt("GPT 2.7B", layers=32, hidden=2560, heads=32, vocab=GPT2_VOCAB)
+    moe = gpt("MoE 8x (1.3B base), top-2", layers=24, hidden=2048, heads=16, experts=8, topk=2,
+              vocab=GPT2_VOCAB)
+    print("## Day 11: overlapping the DP sync (global batch 256, TP1 PP1, MBS 4)\n")
+    print("| Model | Nodes | micro-batches | compute s | DP sync s | window s | hidden s "
+          "| step s now | step s overlap | gain |")
+    print("|---|---|---|---|---|---|---|---|---|---|")
+    for m, ep in ((m27, 1), (moe, 4)):
+        for nodes in (4, 8):
+            c = estimate(m, nodes, 1, 1, ep, 4, "none", 256)
+            hidden, step = overlapped(c)
+            print("| %s | %d | %d | %.2f | %.2f | %.2f | %.2f | %.2f | %.2f | %.0f%% |" % (
+                m["name"].split(",")[0], nodes, c["micro_batches"], c["compute_s"], c["comm"]["DP"][2],
+                c["compute_s"] / c["micro_batches"], hidden, c["step_s"], step,
+                100 * (c["step_s"] / step - 1)))
+    print()
+
+
 # ---------------------------------------------------------------------------------------------
 # Printing
 # ---------------------------------------------------------------------------------------------
@@ -304,6 +343,9 @@ def shortlist(rows, shape_keys, count):
 
 def main():
     show_all = "--all" in sys.argv
+    if "--overlap" in sys.argv:
+        print_overlap()
+        return
 
     # --- 1. Check against what we measured (job 29452172: 1 node, global batch 64, mbs 4)
     m13 = gpt("GPT 1.3B", layers=24, hidden=2048, heads=16, vocab=32000)

@@ -66,6 +66,26 @@ Running log of things that broke and how they were fixed (symptom → cause → 
 - **Lesson:** anything that caches to `$HOME` (Triton, torch.compile/inductor, CUDA's JIT cache, HuggingFace) is a
   shared-file-system race on a multi-node job. Point caches at node-local storage before scaling out.
 
+## 6. Communication that never overlapped: two default flags cost up to a third of each step (2026-12-06)
+- **Symptom:** strong scaling fell to 79% (dense GPT 2.7B) and 62% (MoE) at 8 nodes (Days 7-8), with the network at
+  line rate and no congestion (Day 9 NIC counters). The Day 10 time breakdown showed "hidden communication" = 0 in
+  every run: the GPU computed, then stopped and waited for the data-parallel sync, every step (0.44 s of 3.21 s
+  dense, 1.15 of 4.70 s MoE, 4 nodes).
+- **Cause:** not the network, not the nodes: two Megatron flags. `overlap_grad_reduce` and `overlap_param_gather` are
+  off by default (the run logs say so), so the gradient reduce-scatter waits for the whole backward pass and the
+  weight all-gather for the optimizer, all on the compute stream. The trace showed one solid block of NCCL at the end
+  of each step and one at the start, with nothing on the compute lane (`plots/day11_timeline_dense.png`, top).
+- **Fix:** `--overlap-grad-reduce --overlap-param-gather` (`RUNS=variants`, `variant_args` in
+  `scripts/megatron_train.sbatch`). The sync moves to its own CUDA stream, in ~50 buckets per step, during the last
+  micro-batch's backward pass and the next forward pass (timelines, bottom).
+- **Evidence (jobs 29524794, 29525006-29525008, same nodes before/after):** dense 1.09x (4 nodes) and 1.19x (8 nodes),
+  efficiency 89 -> 97% and 79 -> 93%; MoE 1.21x and 1.49x, 81 -> 98% and 62 -> 93%. Dense loss identical; exposed
+  sync 0.44 -> 0.08 s. MoE gained more than hidden time alone explains: without overlap every GPU also queued for
+  the slowest one at the sync.
+- **Lessons:** check a framework's defaults before blaming hardware: the expensive problem was a flag. A time
+  breakdown with a "hidden" column finds this in minutes; step times and bandwidth tests cannot. Overlap matters
+  most where communication matters most: few micro-batches per GPU (strong scaling) and big syncs (MoE experts).
+
 ## (minor) MoE model stopped at start-up: biases (2026-12-04)
 - **Symptom (job 29493711):** all 8 MoE layouts failed at start-up. 7 with `bias_dropout_fusion is not supported in
   TEGroupedMLP when add_bias_linear=True`, TP2 EP2 with `Bias in Moe is only supported when ETP==1`.

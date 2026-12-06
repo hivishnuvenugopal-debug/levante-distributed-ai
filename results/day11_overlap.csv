@@ -1,0 +1,13 @@
+job,model,nodes,gbs,variant,status,overlap_grad_reduce,overlap_param_gather,grad_reduce_in_bf16,step_s,tokens_per_s_per_gpu,tflops_per_gpu,mfu,peak_memory_gib,loss_last,speedup_vs_base,efficiency_vs_1_node
+29524794,dense,4,256,base,ok,False,False,False,3.132,10462,176.6,0.566,42.0,7.190447,1.0,0.887
+29524794,dense,4,256,overlap,ok,True,True,False,2.871,11414,192.7,0.618,42.0,7.195592,1.091,0.968
+29524794,dense,4,256,overlap_bf16,ok,True,True,True,2.841,11535,194.7,0.624,37.1,7.19082,1.102,0.978
+29525006,dense,8,256,base,ok,False,False,False,1.767,9274,156.5,0.502,41.1,7.213974,1.0,0.786
+29525006,dense,8,256,overlap,ok,True,True,False,1.487,11020,186.0,0.596,41.1,7.211739,1.188,0.934
+29525006,dense,8,256,overlap_bf16,ok,True,True,True,1.458,11234,189.6,0.608,36.2,7.215427,1.212,0.952
+29525007,MoE,4,256,base,ok,False,False,False,4.784,6850,91.9,0.295,50.6,7.208173,1.0,0.814
+29525007,MoE,4,256,overlap,ok,True,True,False,3.956,8282,111.5,0.357,51.0,7.261429,1.209,0.984
+29525007,MoE,4,256,overlap_bf16,ok,True,True,True,3.8,8623,116.1,0.372,47.2,7.196028,1.259,1.025
+29525008,MoE,8,256,base,ok,False,False,False,3.12,5251,70.2,0.225,48.0,7.217811,1.0,0.624
+29525008,MoE,8,256,overlap,ok,True,True,False,2.099,7805,104.5,0.335,48.0,7.233031,1.486,0.927
+29525008,MoE,8,256,overlap_bf16,ok,True,True,True,2.005,8171,109.7,0.352,44.0,7.253448,1.556,0.971

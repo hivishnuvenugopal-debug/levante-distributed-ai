@@ -533,6 +533,69 @@ between estimate (0.98 s) and measurement (1.35 s) at 16 nodes.
 The EP8 group has 4 GPUs per node, so NCCL uses PXN and every GPU's data leaves through a NIC with GDR. The cost of
 EP8 is bandwidth (alltoall busbw ~12 GB/s on 4 nodes in nccl-tests, vs ~44 GB/s for rings), not a missing GDR.
 
+## Overlapping the data-parallel sync with compute (Day 11, 2026-12-06)
+Bottleneck (Day 10): no communication overlapped compute. Megatron's `overlap_grad_reduce` and `overlap_param_gather`
+are off by default, so the whole data-parallel sync of the distributed optimizer (gradient reduce-scatter + weight
+all-gather) ran after the backward pass with the GPU waiting: 0.44 s of 3.21 s (dense, 4 nodes), 1.15 of 4.70 s
+(MoE EP4, 4 nodes; profiled steps).
+
+Fix: `--overlap-grad-reduce --overlap-param-gather` (needs the distributed optimizer). Gradients are grouped into
+buckets; a bucket's reduce-scatter starts as soon as the last micro-batch's backward pass has produced it, while the
+backward pass goes on with earlier layers. The updated weights are all-gathered bucket by bucket during the next
+forward pass, just before each layer needs them. Extra variant: `--grad-reduce-in-bf16` (gradients sent in bf16,
+half the bytes). `RUNS=variants` in `scripts/megatron_train.sbatch` runs base / overlap / overlap_bf16 on the same
+nodes in one job; `scripts/parse_variants.py` -> `results/day11_overlap.csv`.
+
+Jobs: 29524794 (dense, 4 nodes, every rank recorded), 29525006 (dense, 8 nodes), 29525007 (MoE EP4, 4 nodes, every
+rank recorded), 29525008 (MoE EP4, 8 nodes). GBS 256, TP1 PP1 MBS 4, real data, 60 steps; step time = mean of
+steps 21-60 without the interval holding the recorded steps. 4.6 node-hours.
+
+| Model | Nodes | Micro-batches | base s | overlap s | gain (estimate) | overlap + bf16 grads | efficiency vs 1 node: base -> overlap |
+|---|---|---|---|---|---|---|---|
+| dense GPT 2.7B | 4 | 4 | 3.13 | 2.87 | 1.09x (1.13x) | 2.84 s, 1.10x | 89% -> 97% |
+| dense GPT 2.7B | 8 | 2 | 1.77 | 1.49 | 1.19x (1.26x) | 1.46 s, 1.21x | 79% -> 93% |
+| MoE 8x1.3B EP4 | 4 | 4 | 4.78 | 3.96 | 1.21x (1.22x) | 3.80 s, 1.26x | 81% -> 98% * |
+| MoE 8x1.3B EP4 | 8 | 2 | 3.12 | 2.10 | 1.49x (1.37x) | 2.00 s, 1.56x | 62% -> 93% * |
+
+\* the MoE 1-node reference ran at micro-batch 2 (Day 8), which makes MoE efficiencies ~9% too high.
+MFU: dense 57 -> 62% (4 nodes), 50 -> 60% (8 nodes); MoE 30 -> 36%, 22 -> 34%. Memory unchanged with overlap;
+bf16 gradients save 4-5 GiB. Estimate: `python3 scripts/estimate.py --overlap` (hidden = min(DP sync, one
+micro-batch's compute)).
+
+Time breakdown at 4 nodes (`scripts/time_breakdown.py day11_breakdown ...`, `plots/day11_breakdown.png`, seconds per
+recorded step, mean over 16 ranks):
+
+| Run | step | compute | exposed inside node | exposed across nodes | idle | hidden comm |
+|---|---|---|---|---|---|---|
+| dense, base | 3.21 | 2.75 | 0 | 0.44 | 0.02 | 0 |
+| dense, overlap | 2.92 | 2.81 | 0 | 0.08 | 0.03 | 0.47 |
+| MoE EP4, base | 4.70 | 2.31 | 1.07 | 1.15 | 0.17 | 0 |
+| MoE EP4, overlap | 3.99 | 2.35 | 1.07 | 0.44 | 0.14 | 0.43 |
+
+Before/after timelines of one step (rank 0): `plots/day11_timeline_dense.png`, `plots/day11_timeline_moe.png`
+(`scripts/plot_timeline.py`, drawn from the SQLite export; no Nsight GUI on the cluster).
+- **Dense: the sync is almost fully hidden.** Exposed 0.44 -> 0.08 s. Compute gets 2% slower (2.75 -> 2.81 s): NCCL
+  kernels take GPU cores while they run. The overlapped collectives run on their own CUDA stream (27; compute on 7),
+  in 49 buckets per step; their summed kernel time doubles (0.34 -> 0.58 s per step: small messages, sharing the
+  GPU), which does not matter while compute covers it.
+- **The gain grows with nodes** because the overlap window (one micro-batch's backward + forward) is larger when
+  there are fewer micro-batches per GPU (GBS 256 on 8 nodes: 2), while the sync stays the same size. Strong scaling
+  is where overlap matters most.
+- **MoE gains more than the estimate.** Exposed cross-node comm fell by 0.71 s, but only 0.43 s was hidden. The rest
+  was waiting: without overlap all GPUs queue at the sync for the slowest one (uneven routing gives some GPUs more
+  tokens); the small AllReduce after the sync dropped from 0.13 to 0.01 s and the sync kernels got shorter. The
+  estimator does not model waiting. The expert-weight sync gets its own stream (95) next to the dense-weight one (27).
+- **MoE token exchange is not helped** (exposed 1.07 s in both) and its kernels get slower when the sync runs next to
+  them (1.07 -> 1.27 s of SendRecv time per step; NVLink and GPU cores shared). It is now the largest exposed cost
+  of MoE EP4: 27% of the step.
+- **bf16 gradients add little once the sync is hidden** (1-5%), but save memory; precision of the gradient sums is
+  lower (Megatron accumulates in fp32 locally).
+- **Correctness:** dense losses identical to 3 decimals through step 50 (7.190 / 7.196 / 7.191 at 60). MoE losses
+  drift apart from step 20 by up to +-0.05 in both directions (overlap_bf16 below base, overlap above): routing
+  amplifies tiny rounding differences (one token switching expert changes everything after it); the load-balancing
+  loss drifts the same way. Run-to-run noise of MoE, not an error.
+- From now on all runs should use the overlap flags (Day 12 onward).
+
 ## Profilers (checked 2026-12-02, job 29443821)
 - `module load nvhpc/26.1-gcc-13.4.0`: Nsight Systems 2025.6.1 (`nsys`), Nsight Compute 2025.4 (`ncu`). The `ncu` in the pytorch module is a broken stub.
 - Driver setting `RmProfilingAdminOnly: 0`, so GPU counters are open to normal users.
@@ -555,9 +618,10 @@ All data in `results/nccl_tests.csv`, plot in `plots/nccl_busbw_vs_size.png` (`s
 - The first 8-node run (job 29443272) reached only ~26 GB/s; the rerun on other nodes reached 43.5 (war story #3): node l50151 caps every ring at ~26 GB/s without any IB port errors (2-node check, job 29444703). Both runs are kept in the CSV but left out of the table and plot. Exclude it: `--exclude=l50060,l50151`.
 
 ## Open questions
-- Day 11: how much of the exposed data-parallel sync does `--overlap-grad-reduce --overlap-param-gather` hide
-  (dense 0.46 s, MoE 1.25 s per step at 4 nodes)? Would an expert layout with 2 GPUs per node in each expert-DP
-  ring (EP2) or `NCCL_NET_GDR_LEVEL=SYS` win back the ~3% lost to the missing GPUDirect RDMA?
-- MoE: does dropless routing catch up with capacity 1.0 once the router is balanced (longer run)? How much do
-  overlap and bf16 gradient reduce recover of MoE scaling (Day 11)? EP8 with allgather was not rerun.
+- Would an expert layout with 2 GPUs per node in each expert-DP ring (EP2) or `NCCL_NET_GDR_LEVEL=SYS` win back the
+  ~3% lost to the missing GPUDirect RDMA? (Less important since Day 11: the expert sync is now mostly hidden.)
+- MoE after overlap: the token exchange inside the node is the largest exposed cost (1.07 s of 3.99 s at 4 nodes).
+  Megatron's EP communication overlap or a shared-expert overlap could hide it.
+- MoE: does dropless routing catch up with capacity 1.0 once the router is balanced (longer run)? EP8 with allgather
+  was not rerun. (Overlap answered on Day 11: MoE strong scaling at 8 nodes 62% -> 93%; 16 nodes not measured.)
 - Is the layout the same on every a100_80 node? Spot-check another node's `nvidia-smi topo -m` in the 2-node run.
