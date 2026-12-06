@@ -105,6 +105,19 @@ Running log of things that broke and how they were fixed (symptom → cause → 
 - **Fix:** no apostrophes in that block (noted in a comment there). Caught by `bash -n` before submitting; no cost.
   **Lesson:** `bash -n` and `sbatch --test-only` after every edit of a job script.
 
+## (minor) Sorting NCCL kernels by channel count worked once, then failed (2026-12-06)
+- **Symptom:** in the MoE EP4 time breakdown (job 29524457) the GPU0 ranks showed 1.09 s of data-parallel sync per
+  step, the GPU1/GPU2 ranks only the ReduceScatter: their expert-weight AllGather was missing from the sync and
+  counted as token exchange instead.
+- **Cause:** `scripts/time_breakdown.py` told the big weight AllGathers from the dispatcher's tiny token-count
+  AllGathers by NCCL's channel count (1 channel = tiny). True in the Day 8 traces, but NCCL ran the expert-weight
+  AllGather of GPU1/GPU2 (rings with GPUDirect RDMA) on 1 channel too. The channel count is NCCL's tuning choice, not
+  what the kernel is.
+- **Fix:** classify by position in the step: the AllGathers after the gradient ReduceScatter, until the next token
+  exchange, are the weight sync. (A first attempt keyed on an "adam" kernel found none: the optimizer's name is only
+  in an NVTX range.) Caught by checking each rank's sums against the raw kernel table; no GPU cost.
+  **Lesson:** classify by what a kernel is and where it sits, and check per-rank totals against raw sums.
+
 ## (minor) allreduce benchmark overflowed (2026-12-02)
 - **Symptom:** the benchmark summed `torch.ones` in place 60 times, so values grew as world_size^60. That is `inf` in fp32 from 8 GPUs up.
 - **Fix:** `ReduceOp.AVG` in the timed loop, so values stay 1.0 (kept in `scripts/allreduce.py`).

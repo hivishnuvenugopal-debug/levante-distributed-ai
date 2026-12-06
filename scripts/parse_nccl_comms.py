@@ -24,9 +24,11 @@ each communicator by the groups whose rank set it equals. Several names can shar
 (e.g. with EP = DP, the EP group equals the DP group): then all are listed.
 
 Plain Python 3.6 (no extra packages), so it runs with the login node's python3:
-    python3 scripts/parse_nccl_comms.py <jobid>:<run> [<jobid>:<run> ...]
+    python3 scripts/parse_nccl_comms.py [<output>.csv] <jobid>:<run> [<jobid>:<run> ...]
     e.g.  python3 scripts/parse_nccl_comms.py 29518651:scale_gbs64 29518781:scale_gbs128
-All runs go into one CSV; the Markdown table is printed per run.
+          python3 scripts/parse_nccl_comms.py results/day10_communicators.csv 29524457:moe_tp1_ep8_alltoall_mbs4_dropless
+All runs go into one CSV (default results/day9_communicators.csv); the Markdown table is printed
+per run.
 """
 import csv
 import glob
@@ -191,8 +193,14 @@ def parse_run(job, run):
     return rows
 
 
+# An optional first argument ending in .csv names the output file (so a later day does not
+# overwrite Day 9's table).
+args = sys.argv[1:]
+if args and args[0].endswith(".csv"):
+    CSV = args.pop(0)
+
 all_rows = []
-for arg in sys.argv[1:]:
+for arg in args:
     job, run = arg.split(":")
     all_rows += parse_run(job, run)
 

@@ -409,8 +409,8 @@ Step times match Day 7 (2.86 / 3.10 / 3.13 s); recorded steps are ~0.8-0.9 s slo
   (n-1)/n x 6 B x 2.65B (within 1.5%). The node's two ports share it exactly evenly (both `NCCL_IB_HCA` ports used).
 - **The network is saturated during the DP sync:** both ports peak at 24.9-25.4 GB/s, the HDR200 line rate. Send waits
   (ticks with data but no credits) are 0: no congestion, the link itself is the limit.
-- **Open for Day 10:** NCCL AllReduce time on rank 0 grows 0.12 s (2 nodes) -> 0.76 s (4 nodes) per 5 steps, more than
-  its few bytes explain: likely waiting for other ranks (NCCL kernels include waiting). `nsys recipe nccl_straggler`.
+- NCCL AllReduce time on rank 0 grows 0.12 s (2 nodes) -> 0.76 s (4 nodes) per 5 steps, more than its few bytes
+  explain: mostly one wait at the start of the recording, plus a slightly slow rank (explained in the Day 10 section).
 - **Multi-report view:** `nsys recipe nccl_sum --input <folder of 16 reports>` (in the container) reads all ranks as one
   set and writes `recipe_nccl_sum.nsys-analysis`, which opens in the Nsight Systems GUI. Other recipes there:
   `nccl_gpu_overlap_trace`, `nccl_straggler`, `gpu_metric_util_map`, `cuda_gpu_kern_sum`. The parquet outputs need
@@ -448,7 +448,90 @@ ranks), NVLink on 1 node, NVLink + InfiniBand + GPUDirect RDMA on 2 and 4.
   node), the expert-weight sync of half the GPUs: a likely part of the gap between the fixed estimate (0.98 s) and the
   measurement (1.35 s) at 16 nodes.
 - Network plugin: NCCL uses the container's Spectrum-X plugin (`NET/SPCX`) for InfiniBand.
-- Not covered: an EP group across nodes (EP8). Reminder for Day 10 (sheet row 28).
+- An EP group across nodes (EP8) was added on Day 10: NVLink inside each node + InfiniBand with GPUDirect RDMA.
+
+## Time breakdown from the traces (Day 10, 2026-12-06)
+Question: of a step's time, how much is compute, how much is communication the GPU waits for (inside the node or
+across nodes), how much is idle? From the per-rank Nsight Systems recordings (5 steps, 40-45):
+`scripts/export_sqlite.sh <jobid>` (container nsys, login node) -> `scripts/time_breakdown.py <job>:<run> ...`
+-> `results/day10_breakdown.csv` (one row per rank), `plots/day10_time_breakdown.png` (Plot 3).
+
+How it works: every kernel and memory copy of a rank is an interval on its GPU. Sweeping along time, each moment goes
+to one bucket: **compute** (a non-NCCL kernel or copy runs), **exposed internode / intranode comm** (only NCCL
+kernels run), **idle** (nothing runs). The four add up to the recorded time. NCCL kernels running during compute
+count as **hidden comm**. Which NCCL kernels cross nodes comes from the kernel name and the run's layout (the SQLite
+export does not keep NCCL's communicator IDs), valid for TP1 PP1 runs:
+- `SendRecv`: MoE token exchange in the EP group (inside a node if TP x EP <= 4).
+- ReduceScatter, and the AllGathers after it until the next token exchange: data-parallel sync of dense and expert
+  weights (distributed optimizer). Other AllGathers (MoE): the dispatcher's small token-count gathers (EP group).
+- AllReduce, Broadcast: small reductions over all data-parallel ranks.
+- A first version separated the two AllGather kinds by NCCL's channel count (1 = small). It failed: NCCL ran the
+  expert-weight AllGather of GPU1/GPU2 on 1 channel as well (job 29524457), so the rule uses position in the step.
+
+New run: job 29524457 (4 nodes, MoE 8x1.3B, TP1 EP4 and EP8, alltoall, dropless, GBS 256; every rank recorded, GPU and
+NIC counters, NCCL log; 17 min, 1.2 node-hours). Dense runs: the Day 9 traces (jobs 29518651/29518781/29518782).
+
+| Run | Step s | Compute | Exposed intranode | Exposed internode | Idle | Hidden comm |
+|---|---|---|---|---|---|---|
+| dense 2.7B, 1 node | 2.94 | 2.78 (95%) | 0.13 (4%) | 0 | 0.02 (1%) | 0 |
+| dense 2.7B, 2 nodes | 3.20 | 2.78 (87%) | 0 | 0.39 (12%) | 0.02 (1%) | 0 |
+| dense 2.7B, 4 nodes | 3.26 | 2.78 (85%) | 0 | 0.46 (14%) | 0.03 (1%) | 0 |
+| MoE EP4, 4 nodes | 5.06 | 2.32 (46%) | 1.32 (26%) | 1.25 (25%) | 0.17 (3%) | 0 |
+| MoE EP8, 4 nodes | 6.46 | 2.28 (35%) | 0 | 4.12 (64%) | 0.05 (1%) | 0 |
+
+Mean over all ranks of a run; recorded steps (profiling makes them slower than unprofiled steps).
+- **Nothing overlaps.** Hidden communication is 0 in every run: Megatron ran with `overlap_grad_reduce` and
+  `overlap_param_gather` off (the default), so the whole data-parallel sync waits after the backward pass. Day 11
+  candidate: turning overlap on could hide most of the dense 0.46 s and part of the MoE sync.
+- **Dense:** compute is identical on 1-4 nodes (2.78 s); scaling loss = exposed internode comm, 0.39 -> 0.46 s.
+  On 1 node the sync (NVLink) costs 0.13 s.
+- **MoE EP4:** token exchange inside the node 1.32 s (`SendRecv` 1.06-1.55 s per rank) and gradient sync across nodes
+  1.25 s, about equal. **EP8:** token exchange across nodes 3.6 s per step (57% of it; Day 8 rank 0: 53%); compute
+  is the same as EP4, so all of EP8's extra 1.4 s is network.
+- **Uneven waits in EP4 come from routing, not hardware.** At steps 40-45 the GPU2 ranks compute 2.58 s per step,
+  GPU0 ranks 2.09 s (their experts get more tokens; dropless). Everyone waits for GPU2 in the token exchange
+  (GPU0 waits 1.54 s, GPU2 1.07 s).
+
+**The 4-node AllReduce (Day 9 open question):** rank 0's AllReduce time (0.76 s per 5 steps vs 0.12 s on 2 nodes):
+- 0.63 s of it is one wait in the first AllReduce of the recording: each rank's recording starts when that rank
+  reaches step 40, and rank 13's started 0.6 s after rank 0's (recorded span 15.94 vs 16.57 s). A recording effect.
+- After that the AllReduces take 20-38 ms each, like on 2 nodes. Rank 13 (node l50181, GPU1) spends only 9 ms in
+  AllReduce over 5 steps: it always arrives last, everyone else waits for it. It has the most compute of the 16 ranks
+  (2.81 s per step vs 2.74-2.80 s): normal GPU-to-GPU variation (1-2%), not a faulty node like l50151.
+- Lesson: in a trace, the rank with the LEAST collective time is the slow one.
+
+**GPUDirect RDMA in groups with one GPU per node (Day 9 open question):** in EP4 each expert-DP ring has one GPU per
+node (4 GPUs; the communicator table confirms: GDR on 0 of 48 hops for the GPU0 and GPU3 rings). Expert-weight sync
+per step (ReduceScatter + AllGather on the expert-DP ring):
+
+| Ring of | GDR | ReduceScatter | Data-parallel sync total |
+|---|---|---|---|
+| GPU0 | no | 0.495 s | 1.09 s |
+| GPU1 | yes | 0.409 s | 0.96 s |
+| GPU2 | yes | 0.415 s | 0.94 s |
+| GPU3 | no | 0.497 s | 1.14 s |
+
+The rings without GDR are ~20% slower in the ReduceScatter, 0.15-0.2 s per step in total. All ranks wait for the
+slowest ring at the next collective (GPU1/GPU2 ranks then spend more time in the following small AllReduce), so the
+step pays it: ~3% of the EP4 step. In EP8 (expert-DP rings of 2) the same gap appears (0.42 vs 0.36 s) on a smaller
+sync. Fixes to try: EP2 (expert-DP rings then hold 2 GPUs per node, e.g. GPU0 + GPU2, so NCCL can use PXN through the
+GPU next to a NIC; Day 8: EP2 was 4.34 s vs EP4 4.79 s), or allow GDR over the CPU path
+(`NCCL_NET_GDR_LEVEL=SYS`, may be slower on this topology). Part of the Day 8 gap
+between estimate (0.98 s) and measurement (1.35 s) at 16 nodes.
+
+**EP group across nodes (Day 9 reminder), `results/day10_communicators.csv`:**
+
+| Run | Megatron group | GPUs | nodes | transport |
+|---|---|---|---|---|
+| EP4 | EP | 4 | 1 | NVLink |
+| EP4 | expert-DP (GPU1, GPU2 rings) | 4 | 4 | InfiniBand + GPUDirect RDMA |
+| EP4 | expert-DP (GPU0, GPU3 rings) | 4 | 4 | InfiniBand without GPUDirect RDMA |
+| EP8 | EP | 8 | 2 | NVLink + InfiniBand + GPUDirect RDMA |
+| EP8 | expert-DP (GPU1, GPU2 rings) | 2 | 2 | InfiniBand + GPUDirect RDMA |
+| EP8 | expert-DP (GPU0, GPU3 rings) | 2 | 2 | InfiniBand without GPUDirect RDMA |
+
+The EP8 group has 4 GPUs per node, so NCCL uses PXN and every GPU's data leaves through a NIC with GDR. The cost of
+EP8 is bandwidth (alltoall busbw ~12 GB/s on 4 nodes in nccl-tests, vs ~44 GB/s for rings), not a missing GDR.
 
 ## Profilers (checked 2026-12-02, job 29443821)
 - `module load nvhpc/26.1-gcc-13.4.0`: Nsight Systems 2025.6.1 (`nsys`), Nsight Compute 2025.4 (`ncu`). The `ncu` in the pytorch module is a broken stub.
@@ -472,8 +555,9 @@ All data in `results/nccl_tests.csv`, plot in `plots/nccl_busbw_vs_size.png` (`s
 - The first 8-node run (job 29443272) reached only ~26 GB/s; the rerun on other nodes reached 43.5 (war story #3): node l50151 caps every ring at ~26 GB/s without any IB port errors (2-node check, job 29444703). Both runs are kept in the CSV but left out of the table and plot. Exclude it: `--exclude=l50060,l50151`.
 
 ## Open questions
-- Day 10: why does rank 0 spend 0.76 s per 5 steps in AllReduce at 4 nodes (0.12 s at 2)? Does PP/expert-DP without
-  GPUDirect RDMA on GPU0/GPU3 measurably slow those groups (compare GPU1 vs GPU0 in the traces)?
+- Day 11: how much of the exposed data-parallel sync does `--overlap-grad-reduce --overlap-param-gather` hide
+  (dense 0.46 s, MoE 1.25 s per step at 4 nodes)? Would an expert layout with 2 GPUs per node in each expert-DP
+  ring (EP2) or `NCCL_NET_GDR_LEVEL=SYS` win back the ~3% lost to the missing GPUDirect RDMA?
 - MoE: does dropless routing catch up with capacity 1.0 once the router is balanced (longer run)? How much do
   overlap and bf16 gradient reduce recover of MoE scaling (Day 11)? EP8 with allgather was not rerun.
 - Is the layout the same on every a100_80 node? Spot-check another node's `nvidia-smi topo -m` in the 2-node run.

@@ -1,0 +1,369 @@
+job,run,layout,comm_id,size,members_seen,nodes,group,ranks,transport,p2p_hops,ib_hops,gdr_hops
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xa6c3416e5374d908,16,16,4,DP = TP+DP = all ranks,"0,1,2,3,...,15 (16)",NVLink (P2P) + InfiniBand + GPUDirect RDMA,120,80,80
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x952db1dc161e7c03,16,16,4,DP = TP+DP = all ranks,"0,1,2,3,...,15 (16)",NVLink (P2P) + InfiniBand + GPUDirect RDMA,120,80,80
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x8e25209b619cd91f,16,16,4,DP = TP+DP = all ranks,"0,1,2,3,...,15 (16)",NVLink (P2P) + InfiniBand + GPUDirect RDMA,120,80,80
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xa82d410701e256aa,16,16,4,DP = TP+DP = all ranks,"0,1,2,3,...,15 (16)",NVLink (P2P) + InfiniBand + GPUDirect RDMA,120,80,80
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x210579b1e4055c0a,16,16,4,DP = TP+DP = all ranks,"0,1,2,3,...,15 (16)",NVLink (P2P) + InfiniBand + GPUDirect RDMA,120,80,80
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x1a90a2282acbf914,16,16,4,DP = TP+DP = all ranks,"0,1,2,3,...,15 (16)",NVLink (P2P) + InfiniBand + GPUDirect RDMA,120,80,80
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xa1247ee3dae84365,4,4,1,EP = TP+EP = TP+EP+PP,"0,1,2,3",NVLink (P2P),196,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xd1740b0d675ab12b,4,4,1,EP = TP+EP = TP+EP+PP,"0,1,2,3",NVLink (P2P),196,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x2cedb385b073009c,4,4,1,EP = TP+EP = TP+EP+PP,"0,1,2,3",NVLink (P2P),196,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xcba93fbc1424a2b,4,4,1,EP = TP+EP = TP+EP+PP,"0,1,2,3",NVLink (P2P),196,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x9ea080807e8aae27,4,4,1,EP = TP+EP = TP+EP+PP,"12,13,14,15",NVLink (P2P),196,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x5b0ee49afc32d144,4,4,1,EP = TP+EP = TP+EP+PP,"12,13,14,15",NVLink (P2P),196,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xd8b3fe7a4fa6759,4,4,1,EP = TP+EP = TP+EP+PP,"12,13,14,15",NVLink (P2P),196,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x60bd235899ce7f2,4,4,1,EP = TP+EP = TP+EP+PP,"12,13,14,15",NVLink (P2P),196,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x65cd1342818f849d,4,4,1,EP = TP+EP = TP+EP+PP,"4,5,6,7",NVLink (P2P),196,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x90b751b8b03bae67,4,4,1,EP = TP+EP = TP+EP+PP,"4,5,6,7",NVLink (P2P),196,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x9775c6314076f860,4,4,1,EP = TP+EP = TP+EP+PP,"4,5,6,7",NVLink (P2P),196,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x9e5b64084b421dd,4,4,1,EP = TP+EP = TP+EP+PP,"4,5,6,7",NVLink (P2P),196,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xc827e2bde24bccf,4,4,1,EP = TP+EP = TP+EP+PP,"8,9,10,11",NVLink (P2P),196,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x6ab1abbb5386ad32,4,4,1,EP = TP+EP = TP+EP+PP,"8,9,10,11",NVLink (P2P),196,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x4fc64e3cb0b12fda,4,4,1,EP = TP+EP = TP+EP+PP,"8,9,10,11",NVLink (P2P),196,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xca11b25fb1ec18d9,4,4,1,EP = TP+EP = TP+EP+PP,"8,9,10,11",NVLink (P2P),196,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x1536fb74ef0a7c6e,4,4,4,expert-DP,"0,4,8,12",InfiniBand (GDR on 0 of 48 hops),0,48,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xf1fd21977bd9b92,4,4,4,expert-DP,"1,5,9,13",InfiniBand + GPUDirect RDMA,0,48,48
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x5badc1f2d43e2ba9,4,4,4,expert-DP,"2,6,10,14",InfiniBand + GPUDirect RDMA,0,48,48
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xafb61a64d2d985cc,4,4,4,expert-DP,"3,7,11,15",InfiniBand (GDR on 0 of 48 hops),0,48,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x448003fd6f99b5c6,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,0,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x242b2979ce7969,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,0,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x8d9d842149147768,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,0,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xcc15698af3bfe860,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,0,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x9459dd48e2bee7d,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,0,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x8367f98331bc35d0,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,0,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xb92e6de8b71cdc7a,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,0,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xf4bd432274d4952a,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,0,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x3051d12e945a95eb,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,0,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x2ffd925ec1711ba5,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,0,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xab7cc0f8d11b3032,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,1,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xb4cab7a664cd3a93,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,1,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xb6abe956acef1a7b,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,1,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xbc8d9fd866302b66,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,1,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xec7352798ed1dc13,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,1,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x31906c70d8457a7c,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,1,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x9a181c113a56273a,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,1,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x40f737ecb244d5a3,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,1,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x3d8ccf4baffc607e,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,1,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x3ac03b2aac58324c,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,1,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x85713732bb8e2183,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,10,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x74ff51344caa8b73,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,10,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xf9a8d6c64bbe2a9e,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,10,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xde3d07b2d6690dd9,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,10,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x3de2bc3bfbcd29ae,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,10,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xb4e283b1c808f891,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,10,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x121bfd5e58f9554,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,10,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xaac48460adfd49b2,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,10,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x90df35983dd12a62,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,10,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x17bd9096f722369b,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,10,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x17eb91bfc26923c2,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,11,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xaf35667b05559b06,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,11,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x6edbadaff809cf18,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,11,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x7d3e48c193547538,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,11,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x870296e17694a519,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,11,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xa8ec2766a5efcaaa,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,11,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xa4c0675d04cbd93f,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,11,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xb2216b78554961a7,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,11,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xb540f3dac87913b,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,11,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x6731e5a1bcb098c4,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,11,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x2b33583e01d83e27,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,12,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x7e46b30c6e1aecff,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,12,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x4811da534ae4f150,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,12,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x4963770bd43c73f2,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,12,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x972ae0641427059f,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,12,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xc989f19a053214b0,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,12,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x4104dd00d4b3861f,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,12,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x2f00486a4725a814,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,12,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x97a50ea6c6ec30ee,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,12,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x3c97e718fc174e7a,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,12,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x7b1fe937af153e84,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,13,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xe91909acb2ef4019,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,13,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x903f53f7df225c0e,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,13,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x1d5ac758442ea6d4,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,13,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x14888e0fa0a474ac,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,13,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x54e775aa779f8c51,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,13,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xb0a4a49513328060,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,13,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x5f66c9a40ac90204,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,13,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x542064382abddd01,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,13,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x666560577b8decd8,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,13,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x97a5e5b6163a1c75,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,14,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xa9039f18826b035f,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,14,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x56f6af03b86fddfe,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,14,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xce27219af756b584,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,14,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x56c7fd6ad3a315f,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,14,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xf9626dfbb4d29df5,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,14,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x232abfa5405d7a3e,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,14,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x3df8006edf085761,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,14,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x44554f4e455a68ce,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,14,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x31ad0c74b17c1a62,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,14,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xe2913e994e7ee816,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,15,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x4f3fb2caed77fd70,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,15,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x9669011ef2fe38e4,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,15,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x729be999bcbccace,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,15,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xbf987330682fa0b9,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,15,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x9459735a6d6f26c9,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,15,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xe3a353bdfe9a6921,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,15,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xb9bfa1a4cbc99a92,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,15,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x9dc0ddc692941bdc,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,15,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x98bc0609b8414af3,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,15,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xe50610303b75e769,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,2,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x5e2392bf98d235,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,2,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x413c723ec1110bc0,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,2,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xadb4a3a9fe54db4b,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,2,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xdabe730a9f26b75,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,2,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xfc0ea47145266b20,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,2,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x81b9477f065cc517,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,2,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xe103afa4a4dc93d0,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,2,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x4224c4e6b9c66d09,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,2,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x2ec81d843a5b7674,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,2,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x1e3e1c06de5ecf45,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,3,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x1c1e7370c52c4b6e,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,3,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x9bb2220d42e099db,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,3,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x98bf4a1e6766309f,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,3,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xa8196b8cde3a942,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,3,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xa192ac8df67522d4,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,3,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x2c983082a227f0b,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,3,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x9c2dc0656dbea451,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,3,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x41df7c493eb39fb5,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,3,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x6e734d64e1913bac,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,3,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x755486d4bbe51526,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,4,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x2d8eefe25c5b3402,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,4,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xeb413163b3ea84af,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,4,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x62565ec1296dccf7,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,4,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x3bc63f1fff7b07b5,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,4,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xdc2449b4d9cc487,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,4,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xaf6bf63dc125f767,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,4,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x348c58983807484a,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,4,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x392dfa86fdb7e420,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,4,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xec9fd6533e7f1ccf,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,4,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x1d76812cdc94369d,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,5,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x546cf4db80b3a34a,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,5,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x179961ec8f4c7601,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,5,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x4fdbcc98cc9bad46,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,5,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xbd577de274da09ac,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,5,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x819373668a89444,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,5,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x1a8bec0915cd6c47,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,5,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x27939aa90da5567b,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,5,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x70cf4b8bceccf041,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,5,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x84470b370cb4a1f4,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,5,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xa67bc9cc1bb31157,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,6,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xbb41fb9ec00f3fd,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,6,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x45ca288682965d21,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,6,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x8795f3b21127a4fa,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,6,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x71513011ea2f1dfd,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,6,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xe39c5623ccc54790,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,6,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x91a4c41cae3e6c17,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,6,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xbd9ca97227f1b4de,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,6,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x53dacfef7e80f3be,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,6,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x3ba72e64cbfc36e8,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,6,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x6034b3b8746a35d9,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,7,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x8fe4294b7735dfca,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,7,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xa4613c91ee8ef07a,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,7,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xd6a366ba38048ce5,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,7,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x1bd2b2bc9601eac0,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,7,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x5958d8fc06b275c1,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,7,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x5dafaf3bbf0b1e71,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,7,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x565f16ac137a3e81,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,7,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x43f954e82a95acb3,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,7,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xb482e9eb82d7fd96,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,7,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x1bdd83e5c3b1aeef,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,8,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xd1b4e3fee47d3f96,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,8,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x7432b2a2e56df710,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,8,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x4b0afbdcade17d37,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,8,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x44308ff8678ca8ef,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,8,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xcae71a0f50375227,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,8,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xb70a45b33b94f57,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,8,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x934a8ff0e88b5e69,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,8,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xdf3fd42b9f5ce6bc,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,8,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x484a24e5f65b144b,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,8,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xb293dd53775317ea,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,9,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x291ac8162c7c0bec,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,9,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xcedce42ebdf1afdf,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,9,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xec1f951a20e2abab,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,9,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x341f72517d617b8,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,9,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0xbec69e92ecd2009d,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,9,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x798d205e1ad5c3a9,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,9,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x10ef250007d34e23,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,9,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x1efa8ae4518d3844,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,9,none (1 GPU),0,0,0
+29524457,moe_tp1_ep4_alltoall_mbs4_dropless,TP1 PP1 EP4 DP16,0x145319a929c2c60c,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,9,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x921816770606fab8,16,16,4,DP = TP+DP = all ranks,"0,1,2,3,...,15 (16)",NVLink (P2P) + InfiniBand + GPUDirect RDMA,120,80,80
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x4ff203944fb3b204,16,16,4,DP = TP+DP = all ranks,"0,1,2,3,...,15 (16)",NVLink (P2P) + InfiniBand + GPUDirect RDMA,120,80,80
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x12503b7e3b79ae33,16,16,4,DP = TP+DP = all ranks,"0,1,2,3,...,15 (16)",NVLink (P2P) + InfiniBand + GPUDirect RDMA,120,80,80
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x9e891c9f1195edad,16,16,4,DP = TP+DP = all ranks,"0,1,2,3,...,15 (16)",NVLink (P2P) + InfiniBand + GPUDirect RDMA,120,80,80
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xab80cdfd43788edc,16,16,4,DP = TP+DP = all ranks,"0,1,2,3,...,15 (16)",NVLink (P2P) + InfiniBand + GPUDirect RDMA,120,80,80
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x57b365869946891f,16,16,4,DP = TP+DP = all ranks,"0,1,2,3,...,15 (16)",NVLink (P2P) + InfiniBand + GPUDirect RDMA,120,80,80
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xa239d3aa69f7de94,8,8,2,EP = TP+EP = TP+EP+PP,"0,1,2,3,4,5,6,7",NVLink (P2P) + InfiniBand + GPUDirect RDMA,60,32,32
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x4491c8fde2ded354,8,8,2,EP = TP+EP = TP+EP+PP,"0,1,2,3,4,5,6,7",NVLink (P2P) + InfiniBand + GPUDirect RDMA,60,32,32
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x92e6111439193354,8,8,2,EP = TP+EP = TP+EP+PP,"0,1,2,3,4,5,6,7",NVLink (P2P) + InfiniBand + GPUDirect RDMA,60,32,32
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x59c28314fb56e81f,8,8,2,EP = TP+EP = TP+EP+PP,"0,1,2,3,4,5,6,7",NVLink (P2P) + InfiniBand + GPUDirect RDMA,60,32,32
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x4d74c5d27dd06a35,8,8,2,EP = TP+EP = TP+EP+PP,"8,9,10,11,12,13,14,15",NVLink (P2P) + InfiniBand + GPUDirect RDMA,60,32,32
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x7ff6cbd2d14e0e02,8,8,2,EP = TP+EP = TP+EP+PP,"8,9,10,11,12,13,14,15",NVLink (P2P) + InfiniBand + GPUDirect RDMA,60,32,32
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x14a3e3d564774f4a,8,8,2,EP = TP+EP = TP+EP+PP,"8,9,10,11,12,13,14,15",NVLink (P2P) + InfiniBand + GPUDirect RDMA,60,32,32
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x672733f43a38aa06,8,8,2,EP = TP+EP = TP+EP+PP,"8,9,10,11,12,13,14,15",NVLink (P2P) + InfiniBand + GPUDirect RDMA,60,32,32
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x422f8efae5c88e83,2,2,2,expert-DP,"0,8",InfiniBand (GDR on 0 of 8 hops),0,8,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x55931a2c83a3596f,2,2,2,expert-DP,"1,9",InfiniBand + GPUDirect RDMA,0,8,8
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xf7b757ad3fe82f5d,2,2,2,expert-DP,"2,10",InfiniBand + GPUDirect RDMA,0,8,8
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x47ed2a6a435b887d,2,2,2,expert-DP,"3,11",InfiniBand (GDR on 0 of 8 hops),0,8,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x3c65d0335cc2d365,2,2,2,expert-DP,"4,12",InfiniBand (GDR on 0 of 8 hops),0,8,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xc05f8e1974589fe7,2,2,2,expert-DP,"5,13",InfiniBand + GPUDirect RDMA,0,8,8
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x89d6339e3ca91e0f,2,2,2,expert-DP,"6,14",InfiniBand + GPUDirect RDMA,0,8,8
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x50d665cfec14d45c,2,2,2,expert-DP,"7,15",InfiniBand (GDR on 0 of 8 hops),0,8,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x8290025a7fd63737,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,0,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xac1ca8c57bc2d812,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,0,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x99da3eb7534cf783,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,0,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x25573de8c5781552,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,0,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x136388440d379263,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,0,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x47837933c0a27d89,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,0,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xe6e1fa24a23b69a7,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,0,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xe72ee147dd53ace9,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,0,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x194b7c20b51a43df,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,0,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xe51d80dd0e1d13e1,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,0,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x2e5b1f76b5181a1,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,1,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xe7f001902edb81a,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,1,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xe644c0023fba045b,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,1,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xf2f1ddae8ae08057,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,1,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x24818c7ecd370f1e,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,1,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xb1fb6a8dac7d44a8,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,1,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xe37d57f7c441183c,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,1,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x4891e1ac12f2beba,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,1,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xd05476aea0a2048,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,1,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x9ba269878d94ed35,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,1,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xc691647cc0ac76b0,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,10,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x2ad4406f5f8c5a1c,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,10,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x2cb2539a622453ba,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,10,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xc9604537eb6f8b7d,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,10,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x9ca0a88f50a23920,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,10,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x1f17831b102e0664,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,10,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x5a724a6b5e683ed9,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,10,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x9497de89cdc11ccc,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,10,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xea2fd450d70ebf12,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,10,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xc12decffc3cc26ee,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,10,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x64c7cef841921e4c,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,11,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x96257b811709d58b,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,11,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x6cd6232a039b376d,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,11,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x9c7d6c1e57c28750,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,11,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xc4f437116e8b0808,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,11,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x39daabb170dda99,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,11,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x78dcf1df1879b5fe,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,11,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x2eedcfaf56b6ca22,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,11,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x9e75ad033fbc96f6,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,11,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x62c6b7a323531343,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,11,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x497bee1dcde7ee1b,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,12,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xc41f245966f88cf5,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,12,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x24508ee038e25dda,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,12,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x4132cb5de45b7f45,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,12,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x2877deef359604d2,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,12,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x5e1ac1fc9f863ecf,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,12,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x75a36b6563719c86,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,12,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xfe2944c7b2ffa821,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,12,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x4896c7292d9c7d37,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,12,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x1a7df291406024ec,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,12,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xe5d1389cd6e1ef45,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,13,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xdba3fc34597134e5,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,13,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x63f76f271a0cecdc,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,13,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xb621ceda55ce9905,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,13,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x17100ea487879e3b,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,13,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x859a715480472560,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,13,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x51ce598f9eeae07f,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,13,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xf9bf5d1bcc339033,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,13,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x8b7438ea5cb01a70,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,13,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x27d8778dd910f415,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,13,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xba9940a00ae3137d,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,14,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x5aa72379eb4a7fe2,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,14,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x70f81964b0df667a,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,14,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xffe263af6df9fdb6,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,14,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x99edfbd3df418a5d,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,14,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xe17d02066284df71,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,14,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x410724aaea233dda,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,14,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xb8365a07babbd03a,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,14,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xd3266ae5e86f4951,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,14,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xefa4fbe989932d7e,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,14,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x4b3aca421ca4a42e,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,15,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xba9a332a4ee388b9,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,15,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x2408fb19e91a08ea,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,15,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xb95d92721c4f9f2f,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,15,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x6da48ec32c74d2eb,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,15,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xa904d3336b80255f,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,15,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xcfddcfa871e02244,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,15,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xa3f1750d687ae59c,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,15,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x70fdc2e84eaa63f2,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,15,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xee97c69c543ec5bf,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,15,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xc045df4f30ee0f4c,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,2,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x12a73508d0098533,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,2,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x393e54c5fd252fa9,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,2,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xb7234ea3fa3af2bd,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,2,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xf8bd5560abdcf9b2,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,2,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xac46048c48016089,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,2,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x939a919834a019e8,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,2,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xba10fd7a590449a8,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,2,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x63284d0566dd4bd3,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,2,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x5b521ceab7f9918d,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,2,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x8faaae2bc1564769,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,3,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xd241a1932c832ecd,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,3,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x75efeed25a2ca839,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,3,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x1885844cdadf7159,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,3,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x1892e3dc02a942a,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,3,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xaa0725f0897ed8cd,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,3,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xe085349f9303e09b,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,3,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xff058a7818c4c33,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,3,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xbea1f4adf2d28790,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,3,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xde584121ca3cc4b9,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,3,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x93073aa60f38b642,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,4,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x9d35a3ea05bfa7ea,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,4,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xfebbf97b9b71ee75,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,4,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x62455f8142165911,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,4,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x121f204649c3ca72,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,4,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xf9ed2d7de04c5929,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,4,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x7690c5e443451e0,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,4,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xa8687455caeb2084,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,4,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x2f0474cc02c49ed7,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,4,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x47f11c2933b0527a,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,4,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x7e4df2dfb88f0fbf,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,5,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x7a85264fae31829c,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,5,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xe0ff77e210251e44,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,5,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x8ff65c6d3eaf7942,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,5,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x8e20e41cabc4a4a6,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,5,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xab42153b8a5a7e02,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,5,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xb7cadb1b9a706d35,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,5,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x57e2521a0ede845b,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,5,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x6696504a0c14660a,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,5,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x870a78febddab239,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,5,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x123ca841d675893f,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,6,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x785d7c3908d66bc,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,6,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x3a84db21f30d5f2c,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,6,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x62a3bd9a73a66c62,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,6,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x6e2b96dcf60c56b0,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,6,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x73dd594b27441203,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,6,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xe4cdd0e8b053b008,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,6,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xbab8a9eb22ca2710,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,6,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xafdf9f97d8b9c803,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,6,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x8b49a75c3f4aca6f,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,6,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xcd1efeecf68ec14b,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,7,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x96e57901a6a1f12e,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,7,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xc6556cadb349d54e,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,7,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x5df43be138e123d7,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,7,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xbfaa6fb2e7ae8e9a,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,7,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xf4402c251524ebc4,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,7,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x4e21034dc860e424,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,7,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x7124e9f268cb75d9,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,7,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xaebe59276e4d04b0,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,7,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x3993ce1866ab828d,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,7,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x8023f7c8f1842b9b,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,8,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xdf90155297607d3,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,8,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x152fcb3e1c3c0f27,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,8,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xe6a564f6b5eb1711,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,8,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x71b34d38a7fc410f,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,8,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x608b81e22fe68eea,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,8,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x9ca492829eb9d6e5,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,8,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xc2ec5e68a3d0b4b6,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,8,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xa1a804ac97870ea8,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,8,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x9e9812b90e5798e2,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,8,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x1dbb70e4850de3f,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,9,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x5fe8d7dd95025027,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,9,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x10de06373463b662,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,9,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xe366485d7b3bce73,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,9,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x4fbdd0d353ea5583,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,9,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xc3aa1872d91dbdd7,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,9,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x9a3ca2b5c221406,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,9,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0xe9194d6882a2abb,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,9,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x46891b2abe954f49,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,9,none (1 GPU),0,0,0
+29524457,moe_tp1_ep8_alltoall_mbs4_dropless,TP1 PP1 EP8 DP16,0x67f4324e9bb02f0b,1,1,1,TP = PP = TP+PP (model parallel) = single-GPU groups,9,none (1 GPU),0,0,0

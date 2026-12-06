@@ -7,8 +7,9 @@ Done: environment, NCCL tests on 1-16 nodes, Megatron-LM in the NGC container (1
 memory/communication estimator, real data (FineWeb-Edu, GPT-2 tokenizer) and a first 2-node training run
 with checkpoint save/resume, a 10-layout parallelism sweep of GPT 2.7B on 4 nodes, scaling from 1 to 16 nodes,
 a Mixture-of-Experts model (expert-parallel sweep, scaling vs dense), Nsight Systems traces on every rank with GPU and
-InfiniBand counters, and a map of NCCL communicators to transports.
-Next: time breakdown from traces, one optimization, fault tolerance, multi-node inference.
+InfiniBand counters, a map of NCCL communicators to transports, and a breakdown of each step into compute and
+exposed communication from the traces.
+Next: one optimization (overlap of the gradient sync), fault tolerance, multi-node inference.
 
 ## Layout
 
@@ -39,6 +40,9 @@ scripts/plot_scaling.py       Scaling runs (1-16 nodes), dense and/or MoE -> res
 scripts/parse_sweep.py        Sweep logs -> results/day6_sweep.csv and a Markdown table
 scripts/parse_moe_sweep.py    MoE sweep logs + kernel tables -> results/day8_moe_sweep.csv (token-exchange share)
 scripts/parse_nccl_comms.py   NCCL start-up logs -> which communicator uses NVLink / InfiniBand (results/day9_communicators.csv)
+scripts/export_sqlite.sh      Nsight Systems recordings -> SQLite, with the container's nsys (login node)
+scripts/time_breakdown.py     SQLite traces -> compute / exposed communication / idle per step
+                              (results/day10_breakdown.csv, plots/day10_time_breakdown.png)
 results/topology/             Raw node topology output
 notes.md                      System facts, topology, open questions
 war_stories.md                Problems found and how they were fixed
@@ -164,5 +168,20 @@ Traces (Nsight Systems on every rank, with GPU metrics and InfiniBand counters),
 - Communicator map (`results/day9_communicators.csv`): TP and EP stay on NVLink; DP and PP use InfiniBand with
   GPUDirect RDMA, except in groups with one GPU per node, where the two GPUs without a nearby NIC (GPU0, GPU3) send
   through host memory.
+
+Time breakdown from the traces (seconds per step, mean over ranks; "exposed" = communication with no compute running
+at the same time), `plots/day10_time_breakdown.png`:
+
+| Run (4 nodes unless noted) | Step | Compute | Exposed comm, inside node | Exposed comm, across nodes | Idle |
+|---|---|---|---|---|---|
+| GPT 2.7B, 1 node | 2.94 | 2.78 (95%) | 0.13 | 0 | 0.02 |
+| GPT 2.7B, 2 nodes | 3.20 | 2.78 (87%) | 0 | 0.39 | 0.02 |
+| GPT 2.7B | 3.26 | 2.78 (85%) | 0 | 0.46 | 0.03 |
+| MoE, experts inside a node (EP4) | 5.06 | 2.32 (46%) | 1.32 | 1.25 | 0.17 |
+| MoE, experts across 2 nodes (EP8) | 6.46 | 2.28 (35%) | 0 | 4.12 | 0.05 |
+
+- No communication overlaps compute: all of it adds to the step (Megatron's gradient-sync overlap was off).
+- Groups with one GPU per node: the rings without GPUDirect RDMA (GPU0, GPU3) take ~15% longer for the expert-weight
+  sync (0.15-0.2 s per MoE step).
 
 Details in [war_stories.md](war_stories.md) and [notes.md](notes.md).
