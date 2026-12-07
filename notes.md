@@ -137,8 +137,8 @@ DP) and over which link (Megatron rank order tp-cp-ep-dp-pp: a group spanning <=
 a step time from our measured 187 TFLOP/s/GPU and nccl-tests bandwidths (NVLink ~140, IB ~40, IB alltoall ~12 GB/s).
 No overlap is assumed, so step times are upper bounds meant for ranking.
 
-Check against job 29452172 (1.3B, 1 node): parameter counts exact; memory 26.2 / 15.1 / 9.5 GB vs the corrected peaks
-26.0 / 14.9 / 9.3 GiB; TP=2/4 step time 1.64/2.00 s vs 2.01/2.29 s measured. Smaller matrix multiplications under TP are not modelled, so TP > 1 looks better than it is.
+Check against job 29452172 (1.3B, 1 node): parameter counts exact; memory 26.2 / 15.1 / 9.5 GB = 24.4 / 14.0 / 8.8 GiB vs the
+corrected peaks 26.0 / 14.9 / 9.3 GiB, i.e. ~6% low (corrected 2026-12-07: this line first compared GB with GiB); TP=2/4 step time 1.64/2.00 s vs 2.01/2.29 s measured. Smaller matrix multiplications under TP are not modelled, so TP > 1 looks better than it is.
 
 **Fix after Day 8 (2026-12-05): DP rings that share a node share its InfiniBand ports.** A ring over nodes sends each
 GPU's share through the node's IB ports once, so the ~40 GB/s nccl-tests bus bandwidth is the *node's*. With TP2 (or
@@ -246,25 +246,27 @@ global batch 256 x 2048 tokens, micro-batch 4, FineWeb-Edu, 60 steps per layout,
 (`results/day6_sweep.csv`). Wall time 55 min 46 s = **3.7 node-hours** for all 10 layouts.
 Estimates from the estimator as fixed after Day 8 (DP rings sharing a node's IB ports, see Estimator section).
 
-| TP | PP | DP | recompute | step s | estimate s | est. error | tokens/s/GPU | TFLOP/s/GPU | MFU | peak memory GiB (est. GB) |
+| TP | PP | DP | recompute | step s | estimate s | est. error | tokens/s/GPU | TFLOP/s/GPU | MFU | peak memory GiB (est. GiB) |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 1 | 16 | none | **3.12** | 3.33 | -6% | **10490** | **177** | 57% | 42.0 (42) |
-| 1 | 2 | 8 | none | 3.48 | 3.53 | -1% | 9422 | 159 | 51% | 32.7 (35) |
-| 1 | 4 | 4 | none | 3.83 | 3.57 | +7% | 8554 | 144 | 46% | 29.4 (31) |
-| 2 | 1 | 8 | none | 3.94 | 3.61 | +9% | 8324 | 140 | 45% | 22.0 (22) |
+| 1 | 1 | 16 | none | **3.12** | 3.33 | -6% | **10490** | **177** | 57% | 42.0 (39.5) |
+| 1 | 2 | 8 | none | 3.48 | 3.53 | -1% | 9422 | 159 | 51% | 32.7 (32.5) |
+| 1 | 4 | 4 | none | 3.83 | 3.57 | +7% | 8554 | 144 | 46% | 29.4 (29.2) |
+| 2 | 1 | 8 | none | 3.94 | 3.61 | +9% | 8324 | 140 | 45% | 22.0 (20.7) |
 | 1 | 1 | 16 | full | 3.98 | - | - | 8244 | 139 | 45% | 20.7 |
-| 2 | 2 | 4 | none | 4.16 | 3.62 | +15% | 7883 | 133 | 43% | 17.4 (19) |
-| 4 | 1 | 4 | none | 4.33 | 4.18 | +4% | 7570 | 128 | 41% | 12.0 (12) |
-| 4 | 2 | 2 | none | 4.49 | 4.09 | +10% | 7306 | 123 | 40% | 9.7 (10) |
-| 2 | 4 | 2 | none | 4.51 | 3.58 | +26% | 7270 | 123 | 39% | 15.8 (17) |
-| 8 | 1 | 2 | none | 11.85 | 10.57 | +12% | 2765 | 47 | 15% | 7.0 |
+| 2 | 2 | 4 | none | 4.16 | 3.62 | +15% | 7883 | 133 | 43% | 17.4 (17.3) |
+| 4 | 1 | 4 | none | 4.33 | 4.18 | +4% | 7570 | 128 | 41% | 12.0 (11.3) |
+| 4 | 2 | 2 | none | 4.49 | 4.09 | +10% | 7306 | 123 | 40% | 9.7 (9.6) |
+| 2 | 4 | 2 | none | 4.51 | 3.58 | +26% | 7270 | 123 | 39% | 15.8 (15.7) |
+| 8 | 1 | 2 | none | 11.85 | 10.57 | +12% | 2765 | 47 | 15% | 7.0 (6.6) |
 
 - **Winner: TP1 PP1 DP16** (pure data parallelism). The 2.7B model fits on one GPU (42 of 80 GiB), so any model
   splitting only adds communication and makes the matrix multiplications smaller. Day 7 scales this layout.
 - TP1 reaches 177 TFLOP/s per GPU, more than GPT 1.3B on 2 nodes (154): the bigger model does more compute per byte of
   gradient. Timers (slowest rank): gradient reduce-scatter 245 ms + weight all-gather 114 ms = 359 ms (11.5% of the
   step), estimator 0.37 s: the DP communication estimate holds at 4 nodes too.
-- Memory estimates are right within 0-2 GB in every layout (slightly high only with PP > 1).
+- Memory estimates (in GiB, like the measured peaks) are 6% low with PP = 1 (0.4-2.5 GiB) and within 0.2 GiB with
+  PP > 1, where counting the logits on the first stage (which does not hold them) happens to fill the gap.
+  Corrected 2026-12-07: this line first compared the estimator's GB with Megatron's GiB and read as "within 0-2 GB".
 - Step-time estimates are 4-26% optimistic whenever TP > 1 (smaller matrix multiplications, not modelled; as on Day 4).
   Before the Day 8 fix it was 10-26%: with TP2/TP4 the 2/4 DP rings of a node share its IB ports, so the DP sync stays
   ~0.31-0.33 s instead of shrinking with TP (the old estimate gave 0.17 / 0.075 s).
@@ -317,15 +319,15 @@ Global batch 256 x 2048. Token-exchange share from an Nsight Systems kernel tabl
 (`scripts/parse_moe_sweep.py`, `results/day8_moe_sweep.csv`): alltoall = NCCL SendRecv kernel time; allgather =
 AllGather + ReduceScatter kernel time minus Megatron's DP sync timers. Includes time spent waiting for the slowest GPU.
 
-| TP | EP | Dispatcher | MBS | Capacity | Step s (est.) | tokens/s/GPU | MFU | Token exchange | Memory GiB (est. GB) | Loss at 60 |
+| TP | EP | Dispatcher | MBS | Capacity | Step s (est.) | tokens/s/GPU | MFU | Token exchange | Memory GiB (est. GiB) | Loss at 60 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 4 | alltoall | 4 | 1.0 (drops) | 3.75 (2.72) | 8,727 | 37% | 12% | 43.4 (41) | 7.09 |
-| 1 | 2 | alltoall | 4 | dropless | 4.34 (2.91) | 7,546 | 32% | 18% | 58.6 (51) | 7.30 |
-| 1 | 4 | alltoall | 4 | dropless | 4.79 (2.72) | 6,842 | 29% | 22% | 50.3 (41) | 7.21 |
-| 1 | 4 | allgather | 4 | dropless | 4.96 (2.72) | 6,606 | 28% | 19% | 50.9 (41) | 7.24 |
-| 1 | 4 | alltoall | 2 | dropless | 5.21 (2.72) | 6,290 | 27% | 21% | 34.0 (30) | 7.23 |
-| 2 | 2 | alltoall | 4 | dropless | 5.51 (2.82) | 5,943 | 26% | 14% | 32.4 (28) | 7.22 |
-| 1 | 8 | alltoall | 4 | dropless | 6.99 (4.34) | 4,685 | 20% | **53%** | 50.1 (37) | 7.25 |
+| 1 | 4 | alltoall | 4 | 1.0 (drops) | 3.75 (2.72) | 8,727 | 37% | 12% | 43.4 (38.5) | 7.09 |
+| 1 | 2 | alltoall | 4 | dropless | 4.34 (2.91) | 7,546 | 32% | 18% | 58.6 (47.5) | 7.30 |
+| 1 | 4 | alltoall | 4 | dropless | 4.79 (2.72) | 6,842 | 29% | 22% | 50.3 (38.5) | 7.21 |
+| 1 | 4 | allgather | 4 | dropless | 4.96 (2.72) | 6,606 | 28% | 19% | 50.9 (38.5) | 7.24 |
+| 1 | 4 | alltoall | 2 | dropless | 5.21 (2.72) | 6,290 | 27% | 21% | 34.0 (27.6) | 7.23 |
+| 2 | 2 | alltoall | 4 | dropless | 5.51 (2.82) | 5,943 | 26% | 14% | 32.4 (26.2) | 7.22 |
+| 1 | 8 | alltoall | 4 | dropless | 6.99 (4.34) | 4,685 | 20% | **53%** | 50.1 (34.0) | 7.25 |
 | 1 | 1 | alltoall | 4 | dropless | out of memory (71 GiB allocated) | | | | | |
 | 1 | 8 | allgather | 4 | dropless | crashed (fused permute, see below); not rerun | | | | | |
 
@@ -340,7 +342,8 @@ MFU counts the FLOPs of the 2 active experts per token (Megatron's count). Dense
 - **Dispatchers inside a node are close:** allgather 3.5% slower than alltoall (and without the fused permute kernel,
   which crashes with allgather). Allgather sends every token to every GPU, so it should lose more across nodes.
 - **MBS 2 costs 9%** vs MBS 4 (smaller GEMMs); memory 34 vs 50 GiB.
-- **The estimator is 40-90% optimistic for MoE** (2-13 GB low on memory). It leaves out: router imbalance, small
+- **The estimator is 40-90% optimistic for MoE** (11-32% low on memory: 5-16 GiB; corrected 2026-12-07, first given as 2-13 GB by
+  comparing GB with GiB). It leaves out: router imbalance, small
   per-expert GEMMs, and (fixed since) the expert-weight DP sync cost (below). Ranking: right about EP8 last, wrong
   about EP4 > EP2. The est. column above is from the fixed estimator (still 15-45% optimistic).
 - Profiling cost: the step with Nsight recording (steps 40-45) is ~0.7 s slower; the 4-node scaling run without

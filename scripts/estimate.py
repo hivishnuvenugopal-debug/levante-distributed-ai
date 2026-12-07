@@ -349,13 +349,19 @@ def main():
 
     # --- 1. Check against what we measured (job 29452172: 1 node, global batch 64, mbs 4)
     m13 = gpt("GPT 1.3B", layers=24, hidden=2048, heads=16, vocab=32000)
-    measured = {1: (1.44, 24.2), 2: (2.01, 12.8), 4: (2.29, 7.0)}   # step s, peak GB
+    # Measured: step time in s, and peak memory ("max allocated" over the whole run) in GiB.
+    # Megatron reports memory in MiB (it prints "MB"), so its numbers are binary: 1 GiB = 2^30 bytes.
+    # This estimator counts in GB (10^9 bytes). 1 GiB = 1.074 GB, a 7% difference, so the estimate is
+    # converted to GiB before the two are compared.
+    measured = {1: (1.44, 26.0), 2: (2.01, 14.9), 4: (2.29, 9.3)}
+    gib = 2 ** 30 / 1e9                                  # GB per GiB
     print("## Check against the measured 1-node runs (GPT 1.3B, job 29452172)\n")
-    print("| TP | est. step s | measured | est. memory GB | measured (max allocated) |")
+    print("| TP | est. step s | measured | est. memory GiB | measured GiB (max allocated) |")
     print("|---|---|---|---|---|")
     for tp in (1, 2, 4):
         c = estimate(m13, 1, tp, 1, 1, 4, "none", 64)
-        print("| %d | %.2f | %.2f | %.1f | %.1f |" % (tp, c["step_s"], measured[tp][0], c["mem_gb"], measured[tp][1]))
+        print("| %d | %.2f | %.2f | %.1f | %.1f |" % (tp, c["step_s"], measured[tp][0], c["mem_gb"] / gib,
+                                                    measured[tp][1]))
     print("\nTP=1 step time matches by construction (it sets ACHIEVED_TFLOPS). The estimate misses most of "
           "the TP slowdown: smaller matrix multiplications run slower, which is not modelled; treat "
           "TP > 1 times as optimistic.\n")
