@@ -9,8 +9,9 @@ with checkpoint save/resume, a 10-layout parallelism sweep of GPT 2.7B on 4 node
 a Mixture-of-Experts model (expert-parallel sweep, scaling vs dense), Nsight Systems traces on every rank with GPU and
 InfiniBand counters, a map of NCCL communicators to transports, and a breakdown of each step into compute and
 exposed communication from the traces, and one optimization: overlapping the data-parallel sync with compute
-(1.09-1.49x faster steps), checkpoint cost (sync vs async), a node failure with automatic resume, and goodput.
-Next: multi-node inference.
+(1.09-1.49x faster steps), checkpoint cost (sync vs async), a node failure with automatic resume, and goodput;
+serving a Mixture-of-Experts model (Qwen3-30B-A3B) with vLLM on one node under load.
+Next: serving across 2 nodes.
 
 ## Layout
 
@@ -48,6 +49,10 @@ scripts/parse_variants.py     Before/after runs (RUNS=variants) -> results/day11
 scripts/plot_timeline.py      One training step of one GPU, before vs after -> plots/day11_timeline_*.png
 scripts/parse_ckpt.py         Checkpoint cost per save, lost time of a failure -> results/day12_*.csv
 scripts/goodput.py            Goodput vs checkpoint interval, from the measured costs
+scripts/get_model.sh          Qwen3-30B-A3B weights from HuggingFace to /scratch (once, login node)
+scripts/vllm_serve.sbatch     vLLM server on one node (TP4 and TP1) + load test at 1-256 concurrent users
+scripts/parse_vllm_bench.py   Load-test results -> results/day13_serving.csv
+scripts/plot_serving.py       Throughput, time to first token, time per token vs users -> plots/day13_serving.png
 results/topology/             Raw node topology output
 notes.md                      System facts, topology, open questions
 war_stories.md                Problems found and how they were fixed
@@ -66,6 +71,9 @@ scripts/get_megatron.sh && scripts/get_data.sh                    # once, login 
 sbatch scripts/tokenize.sbatch                                    # CPU node -> data/
 sbatch --exclude=l50060,l50151 scripts/megatron_train.sbatch      # 2 nodes: train + resume
 python scripts/plot_loss.py <jobid>
+scripts/pull_container.sh 26.11 vllm && scripts/get_model.sh     # once, login node
+sbatch --exclude=l50060,l50151 scripts/vllm_serve.sbatch         # 1 node: serving load test
+python3 scripts/parse_vllm_bench.py <jobid> && python scripts/plot_serving.py
 ```
 
 Container instead of the module: `scripts/pull_container.sh 26.11` on a login node, then
@@ -212,5 +220,25 @@ Resiliency, GPT 2.7B on 2 nodes, 35 GB checkpoints:
 | Node failure at step 65 | job requeued itself, resumed from the step-50 checkpoint, same losses; 13.7 min lost |
 | Of that | 10.75 min Slurm's requeue hold, 2.1 min start-up and checkpoint load, 40 s redone steps |
 | Goodput, failure every 6 h | 95.3% with async saves every 82 steps (91.6% at best with sync) |
+
+Serving Qwen3-30B-A3B (Mixture of Experts: 30.5B parameters, 3.3B per token) with vLLM on one node, bf16, prompts of
+1024 tokens, answers of 256 tokens, C users each sending a new request when the last one is answered
+(`plots/day13_serving.png`, all points in `results/day13_serving.csv`):
+
+| Server | Users | Output tokens/s | Per GPU | Time to first token (median) | Time per output token (median) |
+|---|---|---|---|---|---|
+| TP4 (4 GPUs) | 1 | 196 | 49 | 66 ms | 4.9 ms |
+| TP4 (4 GPUs) | 64 | 2,882 | 720 | 247 ms | 20.0 ms |
+| TP4 (4 GPUs) | 256 | 4,280 | 1,070 | 350 ms | 57.2 ms |
+| TP1 (1 GPU) | 1 | 130 | 130 | 73 ms | 7.4 ms |
+| TP1 (1 GPU) | 64 | 1,377 | 1,377 | 500 ms | 44.7 ms |
+| TP1 (1 GPU) | 256 | 1,512 | 1,512 | 22.9 s | 75.8 ms |
+
+- One GPU holds the KV cache of ~110 requests (141,712 tokens, as estimated by hand); beyond that, requests wait and
+  the time to first token grows from 0.5 s to 23 s. TP4 has room for 2.4M tokens and runs all 256 users at once.
+- Per GPU, single-GPU servers produce more tokens (1,512 vs 1,070 tokens/s); TP4 answers each user faster.
+- Decoding one token takes ~4 ms longer than reading the weights from memory alone would, on both layouts: a fixed
+  cost per step, not communication. Serving uses ~11% of the GPUs' compute at most.
+- Loading the weights straight from Lustre took 282 s; copying them to node memory first takes 5 s.
 
 Details in [war_stories.md](war_stories.md) and [notes.md](notes.md).

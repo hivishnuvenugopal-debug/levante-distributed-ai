@@ -663,6 +663,79 @@ average: goodput = (I t / (I t + s)) x (1 - (R + (I t + s)/2) / M); best interva
   the interval; a fast restart (no hold, in-allocation retry, spare nodes) matters more than the save method then.
 - M is a scenario: a job on N nodes fails N times as often as one node; large runs see failures every few hours.
 
+## Serving an MoE model with vLLM on one node (Day 13, 2026-12-07, jobs 29558631 smoke, 29559165 full)
+Setup: NGC vLLM container 26.11 (`scripts/pull_container.sh 26.11 vllm`, same release as the training container),
+Qwen3-30B-A3B in bf16 (`scripts/get_model.sh`, weights on /scratch, loaded offline), one node,
+`scripts/vllm_serve.sbatch`: one server with TP4 (4 GPUs) and one with TP1 (GPU 0). Load: random 1024-token
+prompts, exactly 256 output tokens, concurrency C = 1-256, vLLM's own load generator on the same node.
+
+Model (`config.json`): 48 layers, hidden 2048, 32 query heads, 4 KV heads, head dim 128, 128 experts per layer,
+top-8, expert FFN 768. 30.5B parameters, of which 29.0B in experts (128 x 3 x 2048 x 768 x 48) and ~1.5B shared
+(attention, embeddings, output layer); 3.3B active per token.
+
+### Estimates (before the run)
+- **KV cache per token:** 2 (K, V) x 48 layers x 4 KV heads x 128 x 2 B = 98,304 B (98 KB); a 1280-token request = 126 MB.
+  - TP1: 0.90 x 80 GiB = 72 GiB for vLLM, minus 56.9 GiB weights, minus ~2-4 GiB activations and CUDA graphs:
+    ~11-13 GiB of KV = 120-140k tokens = **~95-110 requests** of 1280 tokens. Above C ~100, requests queue.
+  - TP4: each GPU holds 1 of the 4 KV heads (24.6 KB per token) and 14.2 GiB of weights, so ~55 GiB of KV per GPU,
+    ~2.4M tokens: no limit in this sweep.
+- **Decode is a memory read:** every decode step reads the weights of the experts in use, plus the KV cache, from HBM
+  (A100: 2.04 TB/s). With B requests decoding together, an expert is used by none of them with probability
+  (1 - 8/128)^B = 0.9375^B. So a step reads 2 B x (1.5B + 29.0B x (1 - 0.9375^B)) of weights:
+
+  | B (requests decoding) | experts in use | weights read | step floor TP1 | step floor TP4 | tokens/s floor TP4 |
+  |---|---|---|---|---|---|
+  | 1 | 6% | 6.6 GB | 3.2 ms | 0.8 ms | 1,230 |
+  | 8 | 40% | 26 GB | 13 ms | 3.2 ms | 2,500 |
+  | 32 | 87% | 54 GB | 26 ms | 6.6 ms | 4,800 |
+  | 64+ | ~100% | 61 GB | 30 ms | 7.5 ms | 8,500 at B 64 |
+
+  (KV reads add B x ~1150 average tokens x 98 KB: 7 GB at B = 64.) Unlike a dense model, time per output token
+  **grows 8x from B = 1 to 32** just because more experts are touched; after that it is nearly flat, and throughput
+  rises with B again. Real steps are slower: 2 all-reduces per layer (TP4), kernel launches, small GEMMs.
+- **Compute stays below the memory time** in decode: at B = 256 a step is 256 x 2 x 3.3B = 1.7 TFLOP, 2.7 ms on 4
+  GPUs at 50% of 312 TFLOP/s, vs ~11 ms to read 61 GB weights + 29 GB KV. Decode stays memory-bound in the whole sweep.
+- **Prefill** of one 1024-token prompt: 2 x 3.3B x 1024 = 6.8 TFLOP, ~30-55 ms on one GPU at 40-70% of peak. So TTFT
+  at low C should be tens of ms (less on TP4), and grows at high C when prompts wait for each other.
+
+### Results (job 29559165, `scripts/parse_vllm_bench.py`, `results/day13_serving.csv`, `plots/day13_serving.png`)
+Prefix caching off (`--no-enable-prefix-caching`: with it on, the seeded random prompts hit the cache 38-42% in the
+smoke test and made TTFT look better than it is), warm-up at 256 users, 0 kernel compiles during either sweep.
+0.66 node-hours for both jobs.
+
+| C | TP4 out tok/s (node) | TP4 TTFT p50 / p99 ms | TP4 TPOT p50 ms | TP1 out tok/s (1 GPU) | TP1 TTFT p50 / p99 ms | TP1 TPOT p50 ms |
+|---|---|---|---|---|---|---|
+| 1 | 196 | 66 / 72 | 4.9 | 130 | 73 / 76 | 7.4 |
+| 4 | 546 | 126 / 196 | 6.8 | 280 | 145 / 243 | 13.7 |
+| 16 | 1,443 | 238 / 576 | 10.5 | 688 | 312 / 872 | 22.0 |
+| 64 | 2,882 | 247 / 1,993 | 20.0 | 1,377 | 500 / 3,549 | 44.7 |
+| 128 | 3,955 | 261 / 4,069 | 29.9 | 1,512 | 1,884 / 8,364 | 73.2 |
+| 256 | 4,280 | 350 / 9,069 | 57.2 | 1,512 | 22,871 / 38,069 | 75.8 |
+
+- **Start-up.** vLLM read the weights straight from /scratch at ~0.2 GB/s (282 s in the smoke test, 10-38 s per 4 GB
+  file, its own page-cache prefetch did not help): memory-mapped reads in small pieces are slow on Lustre. A plain
+  parallel copy to node memory (`xargs -P 8 cp`, `STAGE=1`) took **5 s (12.2 GB/s)**, after which loading took 8 s.
+  Server ready after 181 s (TP4) / 136 s (TP1): compile 25-27 s, CUDA graphs ~33 s, the rest process and engine start.
+- **KV cache matches the estimate.** TP4: 2,415,584 tokens (est. 2.4M). TP1: 141,712 tokens = 110 requests of 1280
+  tokens (est. 95-110). At C >= 128 TP1 is full: at most 131 requests running (they are on average part-way, so more
+  than 110 fit), 124 waiting, KV usage 99.8%. Throughput stops at 5.91 req/s for both C = 128 and 256, and the wait
+  shows up in TTFT: p50 1.9 s -> 22.9 s. TP4 runs all 256 at once, none waiting.
+- **Decode at C = 1 is ~4 ms above the bandwidth floor, on both layouts.** TP4 4.9 ms (floor 0.8), TP1 7.4 ms (floor
+  3.2). The same ~4 ms per step with and without tensor parallelism means it is not the all-reduces; it is a fixed
+  per-step cost (scheduling, 48 layers of small MoE kernels, sampling). So 4x the GPUs give only 1.5x faster tokens
+  for one user.
+- **TPOT grows with load** (TP4: 4.9 -> 20 ms from C = 1 to 64): more experts are touched per step (estimate: floor
+  0.8 -> 7.5 ms), and new prompts are prefilled in the same steps as the decodes (chunked prefill; each request brings
+  1024 prompt tokens for 256 output tokens). ITL p99 of 50-90 ms at C >= 8 = steps that carried a prefill.
+- **Per GPU, one-GPU servers give more tokens; TP4 gives lower latency.** At saturation TP1 makes 1,512 tok/s on one
+  GPU, TP4 1,070 per GPU (4,280 per node). Four TP1 servers would give ~6,000 tok/s per node (1.4x TP4, not measured
+  together), but each user waits longer (TPOT 7.4 vs 4.9 ms at C = 1, 76 vs 57 ms at full load), and each server's
+  queue starts at ~110 requests.
+- **Far from compute-bound.** TP4 at C = 256: 16.7 req/s x 1280 tokens x 2 x 3.3B FLOPs = 141 TFLOP/s on 4 GPUs =
+  11% of peak. Serving this MoE is limited by memory reads and per-step overhead, not by FLOPs.
+- **TTFT p99 at high C** is set by the start of each test, when all C requests arrive at once and their prefills queue
+  (TP4 C = 256: p50 350 ms, p99 9.1 s). A real service with requests arriving over time would see a smaller tail.
+
 ## Profilers (checked 2026-12-02, job 29443821)
 - `module load nvhpc/26.1-gcc-13.4.0`: Nsight Systems 2025.6.1 (`nsys`), Nsight Compute 2025.4 (`ncu`). The `ncu` in the pytorch module is a broken stub.
 - Driver setting `RmProfilingAdminOnly: 0`, so GPU counters are open to normal users.

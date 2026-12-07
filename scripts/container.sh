@@ -16,7 +16,9 @@ type module >/dev/null 2>&1 || source /etc/profile.d/modules.sh
 module load singularity/3.8.5-gcc-11.2.0
 
 # Node-local folder for the unpacked image; the job id keeps jobs apart.
-SANDBOX="/tmp/$USER-pytorch-$SLURM_JOB_ID"
+# The name comes from the .sif file (pytorch_26.11.sif -> pytorch_26.11), so the same helper
+# serves the training image (PyTorch) and the serving image (vLLM, Day 13).
+SANDBOX="/tmp/$USER-$(basename "$SIF" .sif)-$SLURM_JOB_ID"
 
 # The command that enters the container:
 #   --nv              make the node's NVIDIA driver and GPUs visible inside
