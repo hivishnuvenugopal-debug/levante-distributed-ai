@@ -2,16 +2,18 @@
 # Pull an NGC image to a .sif (run on a login node; takes a while).
 #   scripts/pull_container.sh 26.11           # NGC PyTorch -> containers/pytorch_26.11.sif (training)
 #   scripts/pull_container.sh 26.11 vllm      # NGC vLLM    -> containers/vllm_26.11.sif    (serving, Day 13)
+#   scripts/pull_container.sh 26.11 sglang    # NGC SGLang  -> containers/sglang_26.11.sif  (comparison, Day 14)
 # Pick a tag whose CUDA the GPU-node driver supports (see results/topology/*:
 # driver_version; A100 can run newer CUDA via forward-compat, but check it).
 # Tags: https://catalog.ngc.nvidia.com/orgs/nvidia/containers/pytorch/tags
 #       https://catalog.ngc.nvidia.com/orgs/nvidia/containers/vllm/tags
+#       https://catalog.ngc.nvidia.com/orgs/nvidia/containers/sglang/tags
 set -eo pipefail   # no -u: the module function uses unset vars
 type module >/dev/null 2>&1 || source /etc/profile.d/modules.sh
 
-tag="${1:?usage: $0 <ngc-tag, e.g. 26.11> [pytorch|vllm]}"
-# Which NGC image: "pytorch" (default) or "vllm". Both come from the same monthly NGC release,
-# so the same tag gives the same CUDA and NCCL in both.
+tag="${1:?usage: $0 <ngc-tag, e.g. 26.11> [pytorch|vllm|sglang]}"
+# Which NGC image: "pytorch" (default), "vllm" or "sglang". All come from the same monthly NGC release,
+# so the same tag gives the same CUDA and NCCL in all of them.
 image="${2:-pytorch}"
 repo_dir="$(cd "$(dirname "$0")/.." && pwd)"
 sif="$repo_dir/containers/${image}_${tag}.sif"
@@ -34,9 +36,10 @@ singularity pull "$sif" "docker://nvcr.io/nvidia/${image}:${tag}-py3"
 singularity exec "$sif" python -c 'import ctypes, torch
 v = ctypes.c_int(); ctypes.CDLL("libnccl.so.2").ncclGetVersion(ctypes.byref(v)); v = v.value
 print(f"torch {torch.__version__}, CUDA {torch.version.cuda}, runtime NCCL {v // 10000}.{v // 100 % 100}.{v % 100}")
-try:
-    import vllm
-    print(f"vllm {vllm.__version__}")
-except ImportError:
-    pass'
+for name in ("vllm", "sglang"):
+    try:
+        module = __import__(name)
+        print(f"{name} {module.__version__}")
+    except ImportError:
+        pass'
 echo "SIF=$sif"

@@ -736,6 +736,98 @@ smoke test and made TTFT look better than it is), warm-up at 256 users, 0 kernel
 - **TTFT p99 at high C** is set by the start of each test, when all C requests arrive at once and their prefills queue
   (TP4 C = 256: p50 350 ms, p99 9.1 s). A real service with requests arriving over time would see a smaller tail.
 
+## Serving across 2 nodes, and SGLang (Day 14, 2026-12-08)
+Same model, load and settings as Day 13 (`scripts/vllm_serve.sbatch`). 2-node runs on vLLM's own multi-node launch:
+the NGC vLLM image has no Ray, so node 0 runs `vllm serve --nnodes 2 --node-rank 0` (API server, scheduler, GPUs
+0-3) and node 1 `--node-rank 1 --headless` (workers only). GPU traffic over NCCL with both IB ports
+(`configs/nccl.env`); address exchange over ib0.
+- `tp4pp2`: TP4 inside each node, PP2 across (node 0 has layers 1-24, node 1 layers 25-48).
+- `tp8`: every layer split over all 8 GPUs, so its all-reduces cross InfiniBand.
+- `sglang_tp4`: SGLang (NGC 26.11) on one node, TP4, radix (prefix) cache off, same load generator (vLLM's client
+  with the plain OpenAI API).
+
+### Estimates (before the runs)
+Decode does 2 all-reduces per layer x 48 layers = 96 per step, of B x 2048 x 2 B (4 KB per token). nccl-tests
+(NCCL 2.26.2, jobs 29443191, 29443213): 4 KB all-reduce ~14 µs in a node, ~28 µs across 2 nodes; 256 KB (64 tokens)
+~17-31 µs vs ~46-110 µs.
+- **TP8:** at C = 1, 96 x 28 µs = 2.7 ms of all-reduce per step (TP4 in a node: ~1.3 ms, less with vLLM's own
+  all-reduce kernel); the weight floor halves (0.8 -> 0.4 ms). Expected TPOT ~6-7 ms, **slower than 1-node TP4
+  (4.9 ms)** with twice the GPUs. At C = 64 the all-reduces add ~6.7 ms per step (96 x ~70 µs).
+- **TP4+PP2:** a token still passes all 48 layers in order (half per node) plus one IB send of a few KB per step:
+  TPOT at C = 1 ~ TP4's ~5 ms, no latency gain. Under load vLLM keeps one batch per stage in flight, so throughput
+  can approach 2x one node, minus pipeline bubbles.
+- **Upper bound, 2 x TP4 (one server per node):** each node serves C/2 users, so its numbers are 1-node TP4 at C/2
+  (no new run): at 256 users 2 x 3,955 = 7,910 tok/s (989 per GPU), TPOT 30 ms. Expect TP4+PP2 below it and TP8 far
+  below. A model that fits in a node should be served by replicas; split across nodes only when it does not fit.
+- **KV room:** with 8 GPUs each holds 1/8 of the weights (7.1 GiB), so ~62 GiB of KV per GPU: never a limit.
+- **SGLang TP4:** same GPUs, same class of kernels: expect within ~10-20% of vLLM; differences most likely in TTFT
+  (scheduling and chunked prefill policy) and in the fixed per-step cost at C = 1.
+
+### Results (jobs 29561383 smoke, 29565915 2-node, 29565916 SGLang; ~1.3 node-h)
+`results/day14_serving.csv` (`parse_vllm_bench.py day14_serving 29559165 29565915 29565916`, TP4/TP1 rows from Day 13),
+`plots/day14_serving.png` (Plot 4). Both 2-node jobs ran on one leaf switch. 0 kernel compiles after the warm-up.
+NCCL: the groups that cross nodes (2 ranks on 2 nodes for PP, 8 ranks for TP8) use NET/IB on both ports with GPUDirect
+RDMA (`GDRDMA`); the 4-GPU groups inside a node use NVLink. `ibv_query_port_speed ... errno 93` warnings are harmless
+(NCCL falls back to 200 Gb/s).
+
+| Users | | TP4, 1 node | TP4+PP2, 2 nodes | TP8, 2 nodes | 2 x TP4 (from TP4 at C/2) |
+|---|---|---|---|---|---|
+| 1 | TPOT p50 | 4.9 ms | 5.1 ms | 6.8 ms | - |
+| 16 | tok/s (total) | 1,443 | 1,617 | 1,154 | 1,604 |
+| 64 | tok/s | 2,882 | 2,891 | 2,429 | 3,760 |
+| 128 | tok/s | 3,955 | 5,186 | 3,113 | 5,764 |
+| 256 | tok/s | 4,280 | 6,558 | 3,590 | 7,910 |
+| 256 | per GPU | 1,070 | 820 | 449 | 989 |
+| 256 | TTFT / TPOT p50 | 350 / 57 ms | 587 / 32 ms | 380 / 68 ms | 261 / 30 ms |
+
+- **TP4+PP2** matches the estimate: TPOT 5.1 ms at 1 user (no gain over one node, ~0.2 ms for the hand-over between
+  nodes). Under load it reaches 83-91% of two independent TP4 servers (90% at 128 users, 83% at 256), 1.5x one node
+  with 2x the GPUs. The 64-user point is low (77%, TTFT p99 2.8 s): not explained, one run only. TTFT stays flat at
+  ~167 ms from 16 to 128 users, lower than TP4: a new prompt's prefill on node 0 overlaps decode on node 1.
+- **TP8** matches the estimate too: TPOT 6.8 ms at 1 user (+2 ms = 96 all-reduces x ~20 µs extra across IB). It is
+  slower than 1-node TP4 at every load and gives 0.84x its throughput with twice the GPUs: every layer waits for IB.
+- **KV room, estimate wrong for TP8:** TP4+PP2 holds 5.48M tokens of KV, TP8 only 2.71M. The model has 4 KV heads; TP8
+  cannot split 4 heads over 8 GPUs, so each head is stored twice and each GPU holds 1/4 of a token's KV, not 1/8.
+  (Not a limit here, but it would be for long contexts: TP beyond the number of KV heads wastes memory.)
+- **Conclusion:** a model that fits in one node is served best by one server per node (replicas, no traffic between
+  nodes). If it must span nodes, TP inside the node and PP across, as in training; never TP across IB.
+
+### SGLang vs vLLM, TP4 on one node (job 29565916)
+| Users | vLLM tok/s | SGLang tok/s | vLLM TTFT p50 | SGLang TTFT p50 | vLLM TPOT p50 | SGLang TPOT p50 | vLLM ITL p50 / p99 | SGLang ITL p50 / p99 |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 196 | 174 | 66 ms | 42 ms | 4.9 ms | 5.3 ms | 4.9 / 5.0 | 5.3 / 5.5 |
+| 16 | 1,443 | 1,343 | 238 ms | 250 ms | 10.5 ms | 10.8 ms | 9.1 / 60 | 10.7 / 11.4 |
+| 64 | 2,882 | 3,115 | 247 ms | 745 ms | 20.0 ms | 17.8 ms | 14.2 / 62 | 15.9 / 17.3 |
+| 256 | 4,280 | 5,862 | 350 ms | 2,204 ms | 57 ms | 35 ms | 24.8 / 87 | 25.5 / 39 |
+
+- Within ~10% up to 64 users, as estimated. At 256 users SGLang gives **1.37x** the throughput.
+- The decode step itself is the same speed (ITL p50 24.8 vs 25.5 ms at 256 users). The difference is how new prompts
+  (prefill) are mixed in. vLLM puts pieces of prefill into the running decode steps (chunked prefill): new users get
+  their first token fast (TTFT 350 ms), but many decode steps get slower (ITL p99 87 ms, TPOT 57 ms). SGLang collects
+  prompts into separate, larger prefill batches (chunk 8,192 tokens, up to 16,384 per batch): first tokens wait longer
+  (TTFT 2.2 s) but decode runs undisturbed (ITL p99 39 ms) and the GPUs do more work per step.
+- Neither is "faster": they pick different points on the TTFT vs TPOT trade-off. Both engines can be tuned toward
+  the other (vLLM's token budget per step, SGLang's chunk size); we ran both with defaults.
+
+### Design note: prefill/decode disaggregation (no measurement)
+The trade-off above comes from prefill and decode sharing the same GPUs. Disaggregation (NVIDIA Dynamo, also built
+into vLLM and SGLang) runs them on separate GPU pools: e.g. node 0 does only prefill, node 1 only decode, and each
+request's KV cache moves from the prefill to the decode node (NIXL, GPUDirect RDMA over InfiniBand).
+
+| Quantity | Value |
+|---|---|
+| KV per request (1,024 prompt tokens x 98,304 B) | 101 MB |
+| Transfer at 25 / 44 GB/s (one HDR port / both, our nccl-tests) | 4 / 2.3 ms |
+| Compared with TTFT at 1 user | 66 ms (3-6% added) |
+| What it should remove (vLLM TP4, 256 users, expected) | ITL p99 87 ms -> ~p50 25 ms; TPOT 57 -> ~30 ms |
+
+- **Gain:** decode steps never carry prefill, so ITL is steady (p99 ~ p50), and each pool can use its own layout
+  (prefill wants compute and large batches, decode wants memory bandwidth and KV room).
+- **Cost:** the KV transfer (small here), two pools to size (the right prefill:decode ratio depends on prompt vs
+  answer length and moves with the traffic), and idle prefill GPUs at low load.
+- **When it pays:** long prompts (RAG, code), strict ITL targets, steady high load on many nodes. For this model and
+  load on 1-2 nodes, replicas with tuned chunked prefill are simpler and nearly as good.
+
 ## Profilers (checked 2026-12-02, job 29443821)
 - `module load nvhpc/26.1-gcc-13.4.0`: Nsight Systems 2025.6.1 (`nsys`), Nsight Compute 2025.4 (`ncu`). The `ncu` in the pytorch module is a broken stub.
 - Driver setting `RmProfilingAdminOnly: 0`, so GPU counters are open to normal users.

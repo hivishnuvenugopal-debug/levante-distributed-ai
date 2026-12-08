@@ -10,8 +10,9 @@ a Mixture-of-Experts model (expert-parallel sweep, scaling vs dense), Nsight Sys
 InfiniBand counters, a map of NCCL communicators to transports, and a breakdown of each step into compute and
 exposed communication from the traces, and one optimization: overlapping the data-parallel sync with compute
 (1.09-1.49x faster steps), checkpoint cost (sync vs async), a node failure with automatic resume, and goodput;
-serving a Mixture-of-Experts model (Qwen3-30B-A3B) with vLLM on one node under load.
-Next: serving across 2 nodes.
+serving a Mixture-of-Experts model (Qwen3-30B-A3B) with vLLM on one node under load, then across 2 nodes
+(TP4 + PP2 vs TP8 vs one server per node), and vLLM vs SGLang.
+Next: lessons, then remaining open questions in notes.md.
 
 ## Layout
 
@@ -50,9 +51,9 @@ scripts/plot_timeline.py      One training step of one GPU, before vs after -> p
 scripts/parse_ckpt.py         Checkpoint cost per save, lost time of a failure -> results/day12_*.csv
 scripts/goodput.py            Goodput vs checkpoint interval, from the measured costs
 scripts/get_model.sh          Qwen3-30B-A3B weights from HuggingFace to /scratch (once, login node)
-scripts/vllm_serve.sbatch     vLLM server on one node (TP4 and TP1) + load test at 1-256 concurrent users
-scripts/parse_vllm_bench.py   Load-test results -> results/day13_serving.csv
-scripts/plot_serving.py       Throughput, time to first token, time per token vs users -> plots/day13_serving.png
+scripts/vllm_serve.sbatch     LLM server (vLLM on 1 or 2 nodes, or SGLang) + load test at 1-256 concurrent users
+scripts/parse_vllm_bench.py   Load-test results -> results/day13_serving.csv, results/day14_serving.csv
+scripts/plot_serving.py       Throughput, time to first token, time per token vs users -> plots/day1[34]_serving.png
 results/topology/             Raw node topology output
 notes.md                      System facts, topology, open questions
 war_stories.md                Problems found and how they were fixed
@@ -73,7 +74,12 @@ sbatch --exclude=l50060,l50151 scripts/megatron_train.sbatch      # 2 nodes: tra
 python scripts/plot_loss.py <jobid>
 scripts/pull_container.sh 26.11 vllm && scripts/get_model.sh     # once, login node
 sbatch --exclude=l50060,l50151 scripts/vllm_serve.sbatch         # 1 node: serving load test
-python3 scripts/parse_vllm_bench.py <jobid> && python scripts/plot_serving.py
+python3 scripts/parse_vllm_bench.py day13_serving <jobid> && python scripts/plot_serving.py day13_serving
+RUNS="tp4pp2 tp8" sbatch -N2 --exclude=l50060,l50151 scripts/vllm_serve.sbatch   # 2 nodes
+scripts/pull_container.sh 26.11 sglang                                          # once, login node
+RUNS=sglang_tp4 sbatch --exclude=l50060,l50151 scripts/vllm_serve.sbatch        # 1 node, SGLang
+python3 scripts/parse_vllm_bench.py day14_serving <day13 job> <2-node job> <sglang job>
+python scripts/plot_serving.py day14_serving
 ```
 
 Container instead of the module: `scripts/pull_container.sh 26.11` on a login node, then
@@ -240,5 +246,24 @@ Serving Qwen3-30B-A3B (Mixture of Experts: 30.5B parameters, 3.3B per token) wit
 - Decoding one token takes ~4 ms longer than reading the weights from memory alone would, on both layouts: a fixed
   cost per step, not communication. Serving uses ~11% of the GPUs' compute at most.
 - Loading the weights straight from Lustre took 282 s; copying them to node memory first takes 5 s.
+
+The same model and load across 2 nodes (8 GPUs; `plots/day14_serving.png`, `results/day14_serving.csv`):
+
+| Server | Time per output token, 1 user | Output tokens/s, 256 users | Per GPU |
+|---|---|---|---|
+| TP4, 1 node | 4.9 ms | 4,280 | 1,070 |
+| TP4 + PP2, 2 nodes | 5.1 ms | 6,558 | 820 |
+| TP8, 2 nodes | 6.8 ms | 3,590 | 449 |
+| 2 x TP4, one server per node (from 1-node TP4 at 128 users) | 4.9 ms | 7,910 | 989 |
+
+- Splitting across nodes gives no faster answers. TP4 + PP2 reaches 83-90% of two independent servers under load;
+  TP8 puts InfiniBand into every layer and is slower than one node with half the GPUs.
+- A model that fits in one node is served best by one server per node. If it must span nodes: TP inside, PP across.
+- TP8 stores each of the model's 4 KV heads twice, so it holds half the KV cache of TP4 + PP2 (2.7M vs 5.5M tokens).
+
+SGLang vs vLLM, TP4 on one node: within 10% up to 64 users; at 256 users SGLang gives 5,862 vs 4,280 tokens/s with the
+same decode step speed. SGLang runs prompts as separate prefill batches (time to first token 2.2 s vs 0.35 s, steady
+token stream), vLLM mixes them into decode steps (fast first token, uneven stream). A design note on separating
+prefill and decode onto different nodes (disaggregation) is in notes.md.
 
 Details in [war_stories.md](war_stories.md) and [notes.md](notes.md).

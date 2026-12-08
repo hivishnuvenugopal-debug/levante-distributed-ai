@@ -156,6 +156,15 @@ Running log of things that broke and how they were fixed (symptom → cause → 
   in an NVTX range.) Caught by checking each rank's sums against the raw kernel table; no GPU cost.
   **Lesson:** classify by what a kernel is and where it sits, and check per-rank totals against raw sums.
 
+## (minor) ib0 has two IPv4 addresses: the 2-node vLLM server did not start (2026-12-07)
+- **Symptom (job 29560029):** the 2-node serving smoke job stopped after 2 minutes: `ZMQError: No such device
+  (addr='tcp://<address 1>\n<address 2>:0')`.
+- **Cause:** on Levante GPU nodes `ip -4 addr show ib0` lists two IPv4 addresses. The script took the address with
+  `ip ... | awk ... | cut ...` and so put both, joined by a newline, into `VLLM_HOST_IP`.
+- **Fix:** `| head -n 1` (the first address is the one the other node reaches) in `ib0_address()` and in node 1's
+  own lookup in `scripts/vllm_serve.sbatch`. Rerun 29561383 worked. Cost ~0.07 node-h.
+  **Lesson:** print what a lookup returns before using it; a node can have more than one address on an interface.
+
 ## (minor) allreduce benchmark overflowed (2026-12-02)
 - **Symptom:** the benchmark summed `torch.ones` in place 60 times, so values grew as world_size^60. That is `inf` in fp32 from 8 GPUs up.
 - **Fix:** `ReduceOp.AVG` in the timed loop, so values stay 1.0 (kept in `scripts/allreduce.py`).
